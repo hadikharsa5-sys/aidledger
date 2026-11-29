@@ -197,6 +197,21 @@ describe.skipIf(!TEST_DB)("against Postgres", () => {
       expect((await voidPickup(db, coordinator, { pickupId: first.pickupId, reason: "again" })).status).toBe(404);
       expect(await db.auditLog.count({ where: { entityId: first.pickupId, action: "PICKUP_VOIDED" } })).toBe(1);
     });
+
+    it("refuses to void once the round is closed (decided on #20)", async () => {
+      const r = await round();
+      const hh = await household();
+      const first = await recordPickup(db, volunteer, { roundId: r.id, householdCode: hh.code });
+      if (first.status !== 201) throw new Error("setup failed");
+      await db.round.update({ where: { id: r.id }, data: { status: "CLOSED" } });
+
+      expect(await voidPickup(db, coordinator, { pickupId: first.pickupId, reason: "found after the day" })).toEqual({
+        status: 409,
+        error: "round_closed",
+      });
+      expect((await db.pickup.findUniqueOrThrow({ where: { id: first.pickupId } })).voidedAt).toBeNull();
+      expect(await db.auditLog.count({ where: { entityId: first.pickupId, action: "PICKUP_VOIDED" } })).toBe(0);
+    });
   });
 
   describe("listPickups (MR-16)", () => {

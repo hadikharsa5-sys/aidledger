@@ -10,13 +10,15 @@ import type { Actor, Proxy } from "@/lib/pickups";
 // So if two volunteers both see "Eligible" for the same family, only the first
 // Confirm wins and the second one gets "Already collected".
 
+// What the scan screen shows about a family: name, area, card code, and the
+// household size (needed for the "not enough people" reason). No phone, masked
+// or not (HK-16): it never leaves the server, even though search can match on it.
 export type HouseholdSummary = {
   id: string;
   code: string;
   headName: string;
   area: string;
   size: number;
-  phoneMasked: string | null;
 };
 
 export type LookupResult =
@@ -67,14 +69,6 @@ type HouseholdRow = {
   }[];
 };
 
-/** "+96170123412" -> "70 •• •• 12". Phones are only partly shown on screen. */
-export function maskPhone(phoneNormalized: string | null): string | null {
-  if (!phoneNormalized) return null;
-  const national = phoneNormalized.replace(/^\+961/, "");
-  if (national.length < 5) return "••";
-  return `${national.slice(0, 2)} •• •• ${national.slice(-2)}`;
-}
-
 function summarise(h: HouseholdRow): HouseholdSummary {
   return {
     id: h.id,
@@ -82,7 +76,6 @@ function summarise(h: HouseholdRow): HouseholdSummary {
     headName: h.headName,
     area: h.area,
     size: h._count.members,
-    phoneMasked: maskPhone(h.phoneNormalized),
   };
 }
 
