@@ -161,9 +161,11 @@ describe.skipIf(!TEST_DB)("pickup lookup and search (MR-13, MR-14)", () => {
 
     it("finds a card code with no digits in it", async () => {
       const h = await household({ name: "Rima Letters" });
-      await db.household.update({ where: { id: h.id }, data: { code: "AL-PFSFRQ" } });
-      expect(await ids("al-pfsf")).toContain(h.id);
-      expect(await ids("AL-PFSFRQ")).toContain(h.id);
+      // Random letters so reruns against the same test database don't collide.
+      const code = "AL-" + Array.from({ length: 6 }, () => String.fromCharCode(65 + Math.floor(Math.random() * 26))).join("");
+      await db.household.update({ where: { id: h.id }, data: { code } });
+      expect(await ids(code.slice(0, 7).toLowerCase())).toContain(h.id);
+      expect(await ids(code)).toContain(h.id);
     });
 
     it("shows each result's status for this round", async () => {
