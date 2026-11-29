@@ -319,7 +319,7 @@ function Search({ roundId, onPick, onBack, busy }: { roundId: string; onPick: (h
         autoComplete="off"
         className="mt-1 block w-full rounded-md border-2 border-zinc-900 dark:border-zinc-100 px-3 py-3 text-lg"
       />
-      <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">Arabic and Latin spellings both work. Phone numbers are partly hidden.</p>
+      <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">Arabic and Latin spellings both work. A phone number finds the family but is never shown.</p>
 
       {error && <p className="mt-4 text-red-800 dark:text-red-300">{error}</p>}
       {!short && rows && rows.length === 0 && <p className="mt-4 text-zinc-700 dark:text-zinc-300">No household found. Check the spelling or try the phone number.</p>}
@@ -333,8 +333,7 @@ function Search({ roundId, onPick, onBack, busy }: { roundId: string; onPick: (h
                     <bdi>{r.household.headName}</bdi>
                   </span>
                   <span className="block text-sm text-zinc-600 dark:text-zinc-400">
-                    {r.household.area}
-                    {r.household.phoneMasked && <> · <span dir="ltr">{r.household.phoneMasked}</span></>}
+                    {r.household.area} · Card <span className="font-mono">{r.household.code}</span>
                   </span>
                 </span>
                 <span className={`shrink-0 rounded px-2 py-0.5 text-sm font-semibold ${ROW_BADGE[r.state].cls}`}>{ROW_BADGE[r.state].label}</span>

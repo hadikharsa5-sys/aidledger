@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { createPrismaClient } from "@/lib/db";
 import { normalizeName } from "@/lib/normalize";
-import { lookupByCode, maskPhone, normaliseCode, searchHouseholds } from "@/lib/pickup-lookup";
+import { lookupByCode, normaliseCode, searchHouseholds } from "@/lib/pickup-lookup";
 import { recordPickup, type Actor } from "@/lib/pickups";
 import { generateHouseholds } from "../prisma/seed-data/households";
 import { makeHousehold, makeOrganisation, makeRound, makeUser } from "./helpers/factory";
@@ -11,10 +11,6 @@ import { makeHousehold, makeOrganisation, makeRound, makeUser } from "./helpers/
 const TEST_DB = process.env.TEST_DATABASE_URL;
 
 describe("small helpers", () => {
-  it("masks phones", () => {
-    expect(maskPhone("+96170123412")).toBe("70 •• •• 12");
-    expect(maskPhone(null)).toBeNull();
-  });
   it("cleans typed card codes", () => {
     expect(normaliseCode(" al-7k3m-q9tx ")).toBe("AL-7K3M-Q9TX");
     expect(normaliseCode("AL ٧K3M")).toBe("AL7K3M");
@@ -66,7 +62,16 @@ describe.skipIf(!TEST_DB)("pickup lookup and search (MR-13, MR-14)", () => {
       const res = await lookupByCode(db, volunteer, roundId, h.code);
       expect(res.state).toBe("eligible");
       if (res.state !== "eligible") return;
-      expect(res.household).toMatchObject({ code: h.code, headName: "Mohammad Khalil", size: 3, phoneMasked: "70 •• •• 12" });
+      expect(res.household).toEqual({ id: h.id, code: h.code, headName: "Mohammad Khalil", area: expect.any(String), size: 3 });
+    });
+
+    it("never sends the phone to the screen, masked or not (HK-16)", async () => {
+      const h = await household({ name: "Mohammad Khalil", phone: "+96170123412" });
+      const res = await lookupByCode(db, volunteer, roundId, h.code);
+      expect(JSON.stringify(res)).not.toMatch(/phone|0123412|•/i);
+      const found = await searchHouseholds(db, volunteer, roundId, "70123412");
+      expect(found.status === 200 && found.results.some((r) => r.household.id === h.id)).toBe(true);
+      expect(JSON.stringify(found)).not.toMatch(/phone|0123412|•/i);
     });
 
     it("accepts a code typed in lower case with spaces", async () => {
