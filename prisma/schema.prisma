@@ -20,6 +20,21 @@ enum Role {
   VOLUNTEER // registers households, records pickups
 }
 
+enum Sex {
+  MALE
+  FEMALE
+}
+
+// Age bands asked at registration (AH-09). Families often don't know exact
+// birth years, so the form asks for a band; birthYear stays for seed data.
+enum AgeBand {
+  AGE_0_4
+  AGE_5_17
+  AGE_18_39
+  AGE_40_59
+  AGE_60_PLUS
+}
+
 enum HouseholdStatus {
   ACTIVE
   MERGED // merged into another household; see mergedIntoId
@@ -87,7 +102,8 @@ model Household {
   phoneNormalized    String? // +961XXXXXXXX, used for matching
   area               String
   address            String?
-  vulnerabilityFlags VulnerabilityFlag[]
+  notes              String? // free text for the coordinator (AH-09)
+  vulnerabilityFlags VulnerabilityFlag[] // up to 3, checked on save (AH-09)
   status             HouseholdStatus     @default(ACTIVE)
   mergedIntoId       String?
   mergedInto         Household?          @relation("MergedInto", fields: [mergedIntoId], references: [id])
@@ -114,7 +130,9 @@ model Member {
   household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
   name        String
   birthYear   Int?
-  relation    String // head, spouse, child, parent, other
+  ageBand     AgeBand?
+  sex         Sex?
+  relation    String // head, spouse, child, parent, sibling, other
 }
 
 // No household without consent (AH-10). Kept as its own record so we know who
