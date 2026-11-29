@@ -43,6 +43,7 @@ Open http://localhost:3000. Edit `app/page.tsx` and the page reloads automatical
 | `npm run typecheck`  | Type-check with TypeScript       |
 | `npm test`           | Run the Vitest tests once        |
 | `npm run test:watch` | Run Vitest in watch mode         |
+| `npm run test:e2e`   | Run the Playwright end-to-end tests (see below) |
 | `npm run build`      | Production build (run before PR) |
 | `npm start`          | Serve the production build       |
 | `npm run db:migrate` | Apply migrations / create a new one after editing the schema |
@@ -65,6 +66,18 @@ Prisma 7 with PostgreSQL. Schema: `prisma/schema.prisma`, config: `prisma.config
   from `lib/audit.ts`, using the same transaction client `tx` as the change, so both commit or roll back together.
 - Tests that need the database run against `TEST_DATABASE_URL`; pending migrations are applied to it automatically
   before the tests start (`__tests__/setup/migrate-test-db.ts`).
+
+## End-to-end tests
+
+Playwright tests live in `e2e/` and drive the real app in Chromium (MH-09).
+
+- First time only: `npx playwright install chromium` downloads the browser.
+- `npm run test:e2e` builds the app, starts it on port 3100 and runs the tests. Postgres must be running.
+- They use their own database, `aidledger_e2e` (override with `E2E_DATABASE_URL`; the name must end in `_e2e`).
+  It is created if missing, migrated and seeded before every run, so your dev data is never touched.
+- Log in with the fixture: `import { test } from "./fixtures"`, then `await loginAs("COORDINATOR")` inside a test
+  (`ADMIN`, `COORDINATOR` or `VOLUNTEER`, the demo users from the seed).
+- CI runs them in a separate `e2e` job; on failure the HTML report is attached to the run as `playwright-report`.
 
 ## Permissions
 
