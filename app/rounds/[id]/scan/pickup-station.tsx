@@ -8,6 +8,7 @@ import type { Eligibility } from "@/lib/eligibility";
 import type { HouseholdSummary, LookupResult } from "@/lib/pickup-lookup";
 import type { Proxy } from "@/lib/pickups";
 import { FLAG_LABEL } from "../../ui";
+import { VoidButton } from "../void-button";
 
 // MR-13 (scan with search fallback) and MR-14 (result screens, proxy pickup),
 // following the MR-08 designs in docs/design/pickup-screens.html.
@@ -20,7 +21,7 @@ type View = { kind: "scan" } | { kind: "search" } | { kind: "result"; result: Lo
 const POINT_KEY = "aidledger.pickupPoint";
 const SAME_CODE_COOLDOWN_MS = 3000;
 
-export function PickupStation({ round, initialCollected }: { round: Round; initialCollected: number }) {
+export function PickupStation({ round, initialCollected, canVoid }: { round: Round; initialCollected: number; canVoid: boolean }) {
   const [view, setView] = useState<View>({ kind: "scan" });
   const [collected, setCollected] = useState(initialCollected);
   const [notice, setNotice] = useState<string | null>(null);
@@ -137,6 +138,12 @@ export function PickupStation({ round, initialCollected }: { round: Round; initi
             nextFamily();
           }}
           onReplace={(result) => setView({ kind: "result", result })}
+          onRelookup={lookup}
+          canVoid={canVoid}
+          onVoided={(code) => {
+            setCollected((n) => Math.max(0, n - 1));
+            lookup(code);
+          }}
           onNext={nextFamily}
           onSearch={() => setView({ kind: "search" })}
         />
@@ -402,6 +409,9 @@ function Result({
   getPoint,
   onRecorded,
   onReplace,
+  onRelookup,
+  canVoid,
+  onVoided,
   onNext,
   onSearch,
 }: {
@@ -410,6 +420,9 @@ function Result({
   getPoint: () => string;
   onRecorded: (name: string) => void;
   onReplace: (r: LookupResult) => void;
+  onRelookup: (code: string) => void;
+  canVoid: boolean;
+  onVoided: (code: string) => void;
   onNext: () => void;
   onSearch: () => void;
 }) {
@@ -426,7 +439,7 @@ function Result({
 
   switch (result.state) {
     case "eligible":
-      return <Eligible round={round} household={result.household} getPoint={getPoint} onRecorded={onRecorded} onReplace={onReplace} onCancel={onNext} />;
+      return <Eligible round={round} household={result.household} getPoint={getPoint} onRecorded={onRecorded} onReplace={onReplace} onRelookup={onRelookup} onCancel={onNext} />;
     case "collected": {
       const e = result.existing;
       return (
@@ -447,7 +460,13 @@ function Result({
             <dt className="text-zinc-600 dark:text-zinc-400">Collected by</dt>
             <dd className="font-medium">{e.proxy ? `${e.proxy.name} (${e.proxy.relation})` : "The household"}</dd>
           </dl>
-          <p className="mt-4 text-zinc-700 dark:text-zinc-300">If this was a mistake, ask the coordinator. Only a coordinator can cancel a pickup.</p>
+          {canVoid && e.pickupId ? (
+            <div className="mt-4">
+              <VoidButton large pickupId={e.pickupId} roundId={round.id} householdName={result.household.headName} onVoided={() => onVoided(result.household.code)} />
+            </div>
+          ) : (
+            <p className="mt-4 text-zinc-700 dark:text-zinc-300">If this was a mistake, ask the coordinator. Only a coordinator can cancel a pickup.</p>
+          )}
           {nextButtons}
         </section>
       );
@@ -518,6 +537,7 @@ function Eligible({
   getPoint,
   onRecorded,
   onReplace,
+  onRelookup,
   onCancel,
 }: {
   round: Round;
@@ -525,6 +545,7 @@ function Eligible({
   getPoint: () => string;
   onRecorded: (name: string) => void;
   onReplace: (r: LookupResult) => void;
+  onRelookup: (code: string) => void;
   onCancel: () => void;
 }) {
   const [useProxy, setUseProxy] = useState(false);
@@ -551,8 +572,8 @@ function Eligible({
         case 201:
           return onRecorded(household.headName);
         case 409:
-          // Someone else confirmed this family a moment ago.
-          return onReplace({ state: "collected", household, existing: { pickupId: "", ...res.existing } });
+          // Someone else confirmed this family a moment ago: show their pickup.
+          return onRelookup(household.code);
         case 400:
           return setError("Fill in the name, relation and ID number or a note for the person collecting.");
         case 404:
