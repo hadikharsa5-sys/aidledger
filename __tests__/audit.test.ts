@@ -87,6 +87,38 @@ describe.skipIf(!TEST_DB)("audit log", () => {
       expect((await db.user.findUniqueOrThrow({ where: { id: user.id } })).role).toBe("VOLUNTEER");
     });
 
+    it("won't demote the organisation's last Admin", async () => {
+      const orgId2 = (await makeOrganisation(db)).id;
+      const only = { userId: (await makeUser(db, orgId2, "ADMIN")).id, role: "ADMIN" as const, organisationId: orgId2 };
+      expect(await changeUserRole(db, only, { userId: only.userId, role: "COORDINATOR" })).toEqual({ status: 409, error: "last_admin" });
+      expect((await db.user.findUniqueOrThrow({ where: { id: only.userId } })).role).toBe("ADMIN");
+      expect(await entries(only.userId)).toHaveLength(0);
+
+      const second = await makeUser(db, orgId2, "ADMIN");
+      expect(await changeUserRole(db, only, { userId: second.id, role: "VOLUNTEER" })).toEqual({ status: 200, role: "VOLUNTEER" });
+      expect(await changeUserRole(db, only, { userId: only.userId, role: "COORDINATOR" })).toEqual({ status: 409, error: "last_admin" });
+    });
+
+    it("lets one of two Admins step down, but not both at once", async () => {
+      const orgId3 = (await makeOrganisation(db)).id;
+      const a = { userId: (await makeUser(db, orgId3, "ADMIN")).id, role: "ADMIN" as const, organisationId: orgId3 };
+      const b = { userId: (await makeUser(db, orgId3, "ADMIN")).id, role: "ADMIN" as const, organisationId: orgId3 };
+      const results = await Promise.all([
+        changeUserRole(db, a, { userId: a.userId, role: "COORDINATOR" }),
+        changeUserRole(db, b, { userId: b.userId, role: "COORDINATOR" }),
+      ]);
+      expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+      expect(await db.user.count({ where: { organisationId: orgId3, role: "ADMIN" } })).toBe(1);
+    });
+
+    it("doesn't count a deactivated Admin", async () => {
+      const orgId4 = (await makeOrganisation(db)).id;
+      const active = { userId: (await makeUser(db, orgId4, "ADMIN")).id, role: "ADMIN" as const, organisationId: orgId4 };
+      const off = await makeUser(db, orgId4, "ADMIN");
+      await db.user.update({ where: { id: off.id }, data: { active: false } });
+      expect(await changeUserRole(db, active, { userId: active.userId, role: "COORDINATOR" })).toEqual({ status: 409, error: "last_admin" });
+    });
+
     it("can't reach a user of another organisation", async () => {
       const other = await makeUser(db, (await makeOrganisation(db)).id, "VOLUNTEER");
       expect(await changeUserRole(db, admin, { userId: other.id, role: "ADMIN" })).toEqual({ status: 404, error: "user_not_found" });
