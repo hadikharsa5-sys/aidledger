@@ -74,6 +74,16 @@ export function parseEligibility(input: unknown): { ok: true; rules: Eligibility
   return { ok: true, rules };
 }
 
+/**
+ * Reads the rules saved on a round. Unlike a form, where "no rules" is fine,
+ * saved rules that are missing or can't be parsed are an error: treating them
+ * as "no rules" would make every household eligible.
+ */
+export function readRoundEligibility(saved: unknown): { ok: true; rules: Eligibility } | { ok: false; error: string } {
+  if (saved === null || saved === undefined) return { ok: false, error: "the round has no eligibility rules saved" };
+  return parseEligibility(saved);
+}
+
 export type ExpectedHousehold = {
   id: string;
   code: string;

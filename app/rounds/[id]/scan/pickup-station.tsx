@@ -294,7 +294,13 @@ function Search({ roundId, onPick, onBack, busy }: { roundId: string; onPick: (h
         setError(null);
       } else {
         setRows(null);
-        setError(res.error === "round_not_open" ? "The round is not open any more." : "Search failed. Try again.");
+        setError(
+          res.error === "round_not_open"
+            ? "The round is not open any more."
+            : res.error === "invalid_eligibility"
+              ? "This round's rules can't be read. Ask the coordinator."
+              : "Search failed. Try again."
+        );
       }
     }, 250);
     return () => clearTimeout(t);
@@ -508,6 +514,13 @@ function Result({
           {nextButtons}
         </section>
       );
+    case "invalid_eligibility":
+      return (
+        <section className="flex flex-1 flex-col">
+          <Banner tone="red" icon="✕" title="Round rules can't be read" line="Do not hand over items. Ask the coordinator." />
+          {nextButtons}
+        </section>
+      );
     case "round_not_found":
     case "forbidden":
       return (
@@ -572,6 +585,7 @@ function Eligible({
           if (res.error === "not_eligible") return onReplace({ state: "not_eligible", household, reason: res.reason });
           if (res.error === "household_merged") return onReplace({ state: "merged", household });
           if (res.error === "household_inactive") return onReplace({ state: "inactive", household });
+          if (res.error === "invalid_eligibility") return onReplace({ state: "invalid_eligibility" });
           return onReplace({ state: "round_not_open" });
       }
     });

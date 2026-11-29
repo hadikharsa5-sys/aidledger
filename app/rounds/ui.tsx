@@ -61,3 +61,17 @@ export function PageHeader({ title, back, children }: { title: string; back?: { 
 
 export const buttonClass = "inline-block rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-60";
 export const secondaryButtonClass = "inline-block rounded-md border border-zinc-300 px-4 py-2 text-sm font-medium";
+
+/** Shown when a round's saved eligibility rules can't be read. Nobody is treated as eligible until they are fixed. */
+export function RulesUnreadable({ error, canFix }: { error: string; canFix: boolean }) {
+  return (
+    <div role="alert" className="mb-6 rounded-md border-2 border-red-800 bg-red-50 p-4 text-sm text-red-950 dark:bg-red-950 dark:text-red-50">
+      <p className="font-semibold">This round&apos;s eligibility rules can&apos;t be read.</p>
+      <p className="mt-1">
+        Nobody is treated as eligible until they are fixed: the expected list is empty and pickups are refused.
+        {canFix ? " Set the rules again below and save." : " Ask an admin to fix them."}
+      </p>
+      <p className="mt-1 text-xs">Details: {error}</p>
+    </div>
+  );
+}
