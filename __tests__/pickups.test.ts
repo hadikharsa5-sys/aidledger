@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { createPrismaClient } from "@/lib/db";
-import { checkEligibility, recordPickup, voidPickup, type Actor } from "@/lib/pickups";
+import { checkEligibility, listPickups, recordPickup, voidPickup, type Actor } from "@/lib/pickups";
 import { makeHousehold, makeOrganisation, makeRound, makeUser } from "./helpers/factory";
 
 const TEST_DB = process.env.TEST_DATABASE_URL;
@@ -186,6 +186,58 @@ describe.skipIf(!TEST_DB)("against Postgres", () => {
       const first = await recordPickup(db, volunteer, { roundId: r.id, householdCode: hh.code });
       if (first.status !== 201) throw new Error("setup failed");
       expect((await voidPickup(db, volunteer, { pickupId: first.pickupId, reason: "oops" })).status).toBe(403);
+    });
+
+    it("cannot void the same pickup twice", async () => {
+      const r = await round();
+      const hh = await household();
+      const first = await recordPickup(db, volunteer, { roundId: r.id, householdCode: hh.code });
+      if (first.status !== 201) throw new Error("setup failed");
+      expect((await voidPickup(db, coordinator, { pickupId: first.pickupId, reason: "wrong card" })).status).toBe(200);
+      expect((await voidPickup(db, coordinator, { pickupId: first.pickupId, reason: "again" })).status).toBe(404);
+      expect(await db.auditLog.count({ where: { entityId: first.pickupId, action: "PICKUP_VOIDED" } })).toBe(1);
+    });
+
+    it("refuses to void once the round is closed (decided on #20)", async () => {
+      const r = await round();
+      const hh = await household();
+      const first = await recordPickup(db, volunteer, { roundId: r.id, householdCode: hh.code });
+      if (first.status !== 201) throw new Error("setup failed");
+      await db.round.update({ where: { id: r.id }, data: { status: "CLOSED" } });
+
+      expect(await voidPickup(db, coordinator, { pickupId: first.pickupId, reason: "found after the day" })).toEqual({
+        status: 409,
+        error: "round_closed",
+      });
+      expect((await db.pickup.findUniqueOrThrow({ where: { id: first.pickupId } })).voidedAt).toBeNull();
+      expect(await db.auditLog.count({ where: { entityId: first.pickupId, action: "PICKUP_VOIDED" } })).toBe(0);
+    });
+  });
+
+  describe("listPickups (MR-16)", () => {
+    it("lists newest first and keeps voided pickups with who, when and why", async () => {
+      const r = await round();
+      const a = await household();
+      const b = await household();
+      const first = await recordPickup(db, volunteer, { roundId: r.id, householdCode: a.code, point: "Table 1" });
+      if (first.status !== 201) throw new Error("setup failed");
+      await recordPickup(db, volunteer, { roundId: r.id, householdCode: b.code });
+      await voidPickup(db, coordinator, { pickupId: first.pickupId, reason: "Scanned the wrong card" });
+
+      const res = await listPickups(db, coordinator, r.id);
+      if (res.status !== 200) throw new Error(JSON.stringify(res));
+      expect(res.total).toBe(2);
+      expect(res.pickups.map((p) => p.household.code)).toEqual([b.code, a.code]);
+      expect(res.pickups[1]).toMatchObject({ point: "Table 1", voided: { reason: "Scanned the wrong card" } });
+      expect(res.pickups[0].voided).toBeNull();
+    });
+
+    it("is hidden from volunteers and other organisations", async () => {
+      const r = await round();
+      expect((await listPickups(db, volunteer, r.id)).status).toBe(403);
+      const other = await makeOrganisation(db);
+      const outsider: Actor = { userId: (await makeUser(db, other.id, "COORDINATOR")).id, role: "COORDINATOR", organisationId: other.id };
+      expect((await listPickups(db, outsider, r.id)).status).toBe(404);
     });
   });
 

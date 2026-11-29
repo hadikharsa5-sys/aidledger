@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
+import { can } from "@/lib/permissions";
 import { getRound } from "@/lib/rounds";
 import { requireActor } from "@/lib/session";
 import { PickupStation } from "./pickup-station";
@@ -61,6 +62,7 @@ async function ScanPageContent({ params }: { params: Promise<{ id: string }> }) 
         eligibility: round.eligibility,
       }}
       initialCollected={round.pickupCount}
+      canVoid={can(actor.role, "pickup.void")}
     />
   );
 }

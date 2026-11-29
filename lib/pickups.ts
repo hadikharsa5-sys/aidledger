@@ -135,16 +135,76 @@ function normaliseProxy(p: Proxy): Proxy | null {
   return name && relation && idOrNote ? { name, relation, idOrNote } : null;
 }
 
+export type PickupRow = {
+  id: string;
+  recordedAt: Date;
+  household: { code: string; headName: string };
+  volunteer: string;
+  point: string | null;
+  proxy: Proxy | null;
+  voided: { at: Date; by: string; reason: string } | null;
+};
+
+const PICKUP_LIST_LIMIT = 200;
+
+/**
+ * The pickups of one round, newest first, voided ones included so the history
+ * stays visible (MR-16). Same people who can see the expected list.
+ */
+export async function listPickups(
+  db: PrismaClient,
+  actor: Actor,
+  roundId: string
+): Promise<{ status: 200; pickups: PickupRow[]; total: number } | { status: 403 | 404; error: string }> {
+  const denied = authorize(actor, "round.viewExpected");
+  if (denied) return denied;
+  const round = await db.round.findFirst({ where: { id: roundId, organisationId: actor.organisationId }, select: { id: true } });
+  if (!round) return { status: 404, error: "round_not_found" };
+
+  const [rows, total] = await Promise.all([
+    db.pickup.findMany({
+      where: { roundId },
+      orderBy: { recordedAt: "desc" },
+      take: PICKUP_LIST_LIMIT,
+      include: {
+        household: { select: { code: true, headName: true } },
+        volunteer: { select: { name: true } },
+        voidedBy: { select: { name: true } },
+      },
+    }),
+    db.pickup.count({ where: { roundId } }),
+  ]);
+  return {
+    status: 200,
+    total,
+    pickups: rows.map((p) => ({
+      id: p.id,
+      recordedAt: p.recordedAt,
+      household: p.household,
+      volunteer: p.volunteer.name,
+      point: p.point,
+      proxy: p.proxyName ? { name: p.proxyName, relation: p.proxyRelation ?? "", idOrNote: p.proxyIdOrNote ?? "" } : null,
+      voided: p.voidedAt ? { at: p.voidedAt, by: p.voidedBy?.name ?? "", reason: p.voidReason ?? "" } : null,
+    })),
+  };
+}
+
 /**
  * Void a pickup recorded by mistake (MR-16). Coordinator or Admin only,
  * reason required. Voided pickups are ignored by the unique index, so the
  * household can then collect again.
+ *
+ * Only while the round is OPEN. A Closed round's numbers feed donor reports,
+ * so they don't change after the day: a closed round is final. The round's
+ * row is locked (FOR SHARE) first, so a void and a close running at the same
+ * moment go one after the other: the void either finishes before the close,
+ * or sees the round closed.
  */
 export async function voidPickup(
   db: PrismaClient,
   actor: Actor,
   input: { pickupId: string; reason: string }
-): Promise<{ status: 200 } | { status: 400 | 403 | 404; error: string }> {
+): Promise<{ status: 200 } | { status: 400 | 403 | 404; error: string } | { status: 409; error: "round_closed" }> {
   const denied = authorize(actor, "pickup.void");
   if (denied) return denied;
   const reason = input.reason?.trim();
@@ -152,8 +212,16 @@ export async function voidPickup(
 
   return db.$transaction(async (tx) => {
     // Scoped to the caller's organisation: another NGO's pickup is "not found".
-    const res = await tx.pickup.updateMany({
+    const pickup = await tx.pickup.findFirst({
       where: { id: input.pickupId, voidedAt: null, round: { organisationId: actor.organisationId } },
+      select: { roundId: true },
+    });
+    if (!pickup) return { status: 404 as const, error: "pickup_not_found_or_already_voided" };
+    const [round] = await tx.$queryRaw<{ status: string }[]>`
+      SELECT "status" FROM "Round" WHERE "id" = ${pickup.roundId} FOR SHARE`;
+    if (round?.status !== "OPEN") return { status: 409 as const, error: "round_closed" as const };
+    const res = await tx.pickup.updateMany({
+      where: { id: input.pickupId, voidedAt: null },
       data: { voidedAt: new Date(), voidedById: actor.userId, voidReason: reason },
     });
     if (res.count === 0) return { status: 404 as const, error: "pickup_not_found_or_already_voided" };

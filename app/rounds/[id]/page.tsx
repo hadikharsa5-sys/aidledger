@@ -5,8 +5,10 @@ import { prisma } from "@/lib/db";
 import { can } from "@/lib/permissions";
 import { getExpectedList, getRound } from "@/lib/rounds";
 import { requireActor } from "@/lib/session";
-import { buttonClass, FLAG_LABEL, formatDate, PageHeader, RulesUnreadable, secondaryButtonClass, StatusBadge } from "../ui";
+import { buttonClass, FLAG_LABEL, formatDate, formatDateTime, PageHeader, RulesUnreadable, secondaryButtonClass, StatusBadge } from "../ui";
+import { listPickups } from "@/lib/pickups";
 import { StatusButton } from "./status-button";
+import { VoidButton } from "./void-button";
 
 // The page reads the session and the database at request time, so with
 // Cache Components it streams in behind a Suspense boundary.
@@ -27,6 +29,9 @@ async function RoundPageContent({ params }: { params: Promise<{ id: string }> })
   const canManage = can(actor.role, "round.manage");
   const expected = can(actor.role, "round.viewExpected") ? await getExpectedList(prisma, actor, id) : null;
   const rules = round.eligibility;
+  const pickups = can(actor.role, "round.viewExpected") ? await listPickups(prisma, actor, id) : null;
+  // Voiding is only allowed while the round is open (a Closed round's numbers are final).
+  const canVoid = can(actor.role, "pickup.void") && round.status === "OPEN";
 
   return (
     <main className="mx-auto w-full max-w-4xl px-4 py-8">
@@ -125,6 +130,61 @@ async function RoundPageContent({ params }: { params: Promise<{ id: string }> })
                       <td className="px-4 py-1.5">{h.area}</td>
                       <td className="px-4 py-1.5 text-right tabular-nums">{h.size}</td>
                       <td className="px-4 py-1.5 font-mono text-xs">{h.code}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+
+      {pickups?.status === 200 && (
+        <section className="mt-8">
+          <h2 className="mb-1 font-semibold">
+            Pickup history: <span className="tabular-nums">{pickups.total}</span>
+          </h2>
+          <p className="mb-3 text-sm text-zinc-600">
+            Newest first. Cancelled pickups stay in the list with who cancelled them and why.
+            {pickups.total > pickups.pickups.length && ` Showing the latest ${pickups.pickups.length}.`}
+          </p>
+          {pickups.total > 0 && (
+            <div className="max-h-[32rem] overflow-auto rounded-md border border-zinc-200">
+              <table className="w-full text-left text-sm">
+                <thead className="sticky top-0 bg-zinc-50 text-zinc-600">
+                  <tr>
+                    <th className="px-4 py-2 font-medium">When</th>
+                    <th className="px-4 py-2 font-medium">Household</th>
+                    <th className="px-4 py-2 font-medium">Volunteer</th>
+                    <th className="px-4 py-2 font-medium">Collected by</th>
+                    <th className="px-4 py-2 font-medium">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pickups.pickups.map((p) => (
+                    <tr key={p.id} className={`border-t border-zinc-200 align-top ${p.voided ? "text-zinc-500" : ""}`}>
+                      <td className="whitespace-nowrap px-4 py-1.5">{formatDateTime(p.recordedAt)}</td>
+                      <td className="px-4 py-1.5">
+                        <bdi className={p.voided ? "line-through" : ""}>{p.household.headName}</bdi>
+                        <span className="block font-mono text-xs">{p.household.code}</span>
+                      </td>
+                      <td className="px-4 py-1.5">
+                        {p.volunteer}
+                        {p.point && <span className="block text-xs text-zinc-600">{p.point}</span>}
+                      </td>
+                      <td className="px-4 py-1.5">{p.proxy ? `${p.proxy.name} (${p.proxy.relation})` : "Household"}</td>
+                      <td className="px-4 py-1.5">
+                        {p.voided ? (
+                          <span>
+                            Cancelled by {p.voided.by}, {formatDateTime(p.voided.at)}
+                            <span className="block text-xs">Reason: {p.voided.reason}</span>
+                          </span>
+                        ) : canVoid ? (
+                          <VoidButton pickupId={p.id} roundId={id} householdName={p.household.headName} />
+                        ) : (
+                          "Collected"
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
