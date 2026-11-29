@@ -34,10 +34,19 @@ export type SeedHousehold = {
   vulnerabilityFlags: VulnerabilityFlag[];
   createdAt: Date;
   script: Script;
+  // The name-list entries behind headName, so MH-08 can re-spell the same
+  // person (another Latin spelling, or the other script). Not stored in the DB.
+  headFirst: NameEntry;
+  headFamily: NameEntry;
   members: SeedMember[];
 };
 
 export const DEFAULT_SEED = 20261122;
+export const DEFAULT_HOUSEHOLD_COUNT = 500;
+
+// Database id of a seeded household. Derived from the card code so it is the
+// same on every run, which keeps the MH-08 label file valid.
+export const seedHouseholdId = (code: string) => `seed_${code}`;
 const REFERENCE_YEAR = 2026;
 export const MIN_PARENT_AGE = 18;
 export const MAX_PARENT_AGE = 45;
@@ -59,9 +68,9 @@ export function createRng(seed: number): Rng {
   };
 }
 
-const int = (rng: Rng, min: number, max: number) => min + Math.floor(rng() * (max - min + 1));
-const pick = <T>(rng: Rng, list: readonly T[]): T => list[Math.floor(rng() * list.length)];
-const chance = (rng: Rng, p: number) => rng() < p;
+export const int = (rng: Rng, min: number, max: number) => min + Math.floor(rng() * (max - min + 1));
+export const pick = <T>(rng: Rng, list: readonly T[]): T => list[Math.floor(rng() * list.length)];
+export const chance = (rng: Rng, p: number) => rng() < p;
 
 function weightedPick(rng: Rng, items: { name: string; weight: number }[]): string {
   const total = items.reduce((s, i) => s + i.weight, 0);
@@ -75,13 +84,13 @@ function weightedPick(rng: Rng, items: { name: string; weight: number }[]): stri
 
 // --- Pieces of a household --------------------------------------------------
 
-function spell(rng: Rng, entry: NameEntry, script: Script): string {
+export function spell(rng: Rng, entry: NameEntry, script: Script): string {
   return script === "ar" ? entry.ar : pick(rng, entry.latin);
 }
 
 // The same person may type their number in many ways; the stored phone keeps
 // that variety while phoneNormalized is always +961XXXXXXXX.
-function formatPhone(rng: Rng, prefix: string, rest: string): string {
+export function formatPhone(rng: Rng, prefix: string, rest: string): string {
   const a = rest.slice(0, 3);
   const b = rest.slice(3);
   switch (int(rng, 0, 4)) {
@@ -100,7 +109,7 @@ function formatPhone(rng: Rng, prefix: string, rest: string): string {
 
 // Opaque card code: no personal data, no confusable characters (0/O, 1/I).
 const CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
-function makeCode(rng: Rng): string {
+export function makeCode(rng: Rng): string {
   let s = "";
   for (let i = 0; i < 6; i++) s += CODE_ALPHABET[Math.floor(rng() * CODE_ALPHABET.length)];
   return `AL-${s}`;
@@ -118,7 +127,10 @@ const STREETS = ["Main Road", "Mosque Street", "Church Street", "Old Souk", "Por
 
 export type GenerateOptions = { count?: number; seed?: number };
 
-export function generateHouseholds({ count = 500, seed = DEFAULT_SEED }: GenerateOptions = {}): SeedHousehold[] {
+export function generateHouseholds({
+  count = DEFAULT_HOUSEHOLD_COUNT,
+  seed = DEFAULT_SEED,
+}: GenerateOptions = {}): SeedHousehold[] {
   const rng = createRng(seed);
   const households: SeedHousehold[] = [];
   const usedNames = new Set<string>(); // "m|first|family", across both scripts
@@ -228,6 +240,8 @@ export function generateHouseholds({ count = 500, seed = DEFAULT_SEED }: Generat
       vulnerabilityFlags: [...flags],
       createdAt,
       script,
+      headFirst: first,
+      headFamily: family,
       members,
     });
   }
