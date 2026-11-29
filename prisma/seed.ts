@@ -5,7 +5,8 @@ import "dotenv/config";
 import bcrypt from "bcryptjs";
 import type { Role } from "../generated/prisma/client";
 import { createPrismaClient } from "../lib/db";
-import { generateHouseholds } from "./seed-data/households";
+import { generateDuplicatePairs } from "./seed-data/duplicates";
+import { DEFAULT_HOUSEHOLD_COUNT, generateHouseholds, seedHouseholdId } from "./seed-data/households";
 
 // The demo users have a known password. Never create them in production.
 if (process.env.NODE_ENV === "production") {
@@ -48,7 +49,7 @@ async function seedUsers() {
 // Re-running replaces the demo organisation's households, so the result is
 // always the same data set.
 async function seedHouseholds(organisationId: string, registrarIds: string[]) {
-  const raw = process.env.SEED_HOUSEHOLDS ?? "500";
+  const raw = process.env.SEED_HOUSEHOLDS ?? String(DEFAULT_HOUSEHOLD_COUNT);
   const count = Number(raw);
   if (!Number.isInteger(count) || count < 1) {
     throw new Error(`SEED_HOUSEHOLDS must be a positive whole number, got "${raw}"`);
@@ -56,8 +57,12 @@ async function seedHouseholds(organisationId: string, registrarIds: string[]) {
   // Generated before anything is deleted, so a bad value leaves the database untouched.
   const households = generateHouseholds({ count });
 
-  // Ids are derived from the card code so they are stable between runs.
-  const rows = households.map((h, i) => ({ ...h, id: `seed_${h.code}`, registeredById: registrarIds[i % registrarIds.length] }));
+  // MH-08: the 50 labelled duplicate pairs. duplicate-labels.json describes the
+  // default data set, so they are only added when seeding the default count.
+  const pairs = count === DEFAULT_HOUSEHOLD_COUNT ? generateDuplicatePairs(households) : [];
+  const all = [...households, ...pairs.map((p) => p.duplicate)];
+
+  const rows = all.map((h, i) => ({ ...h, id: seedHouseholdId(h.code), registeredById: registrarIds[i % registrarIds.length] }));
 
   // Delete and recreate in ONE transaction: either the demo households are
   // fully replaced, or nothing changes (no empty demo org if a create fails).
@@ -100,7 +105,7 @@ async function seedHouseholds(organisationId: string, registrarIds: string[]) {
     }),
   ]);
 
-  return rows;
+  return { rows, pairs: pairs.length };
 }
 
 async function main() {
@@ -109,7 +114,7 @@ async function main() {
 
   // Households are registered by volunteers and coordinators, like in the field.
   const registrarIds = seededUsers.filter((u) => u.role === "VOLUNTEER" || u.role === "COORDINATOR").map((u) => u.id);
-  const households = await seedHouseholds(org.id, registrarIds);
+  const { rows: households, pairs } = await seedHouseholds(org.id, registrarIds);
 
   const members = households.reduce((s, h) => s + h.members.length, 0);
   const arabic = households.filter((h) => h.script === "ar").length;
@@ -117,6 +122,11 @@ async function main() {
   console.log(
     `Seeded ${households.length} households (${arabic} Arabic, ${households.length - arabic} Latin names), ` +
       `${members} members and ${households.length} consents in ${((Date.now() - started) / 1000).toFixed(1)}s.`
+  );
+  console.log(
+    pairs
+      ? `Includes ${pairs} labelled duplicate pairs (see prisma/seed-data/duplicate-labels.json).`
+      : `No duplicate pairs: they are only added with the default ${DEFAULT_HOUSEHOLD_COUNT} households.`
   );
 }
 
