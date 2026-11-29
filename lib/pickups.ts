@@ -131,6 +131,60 @@ function normaliseProxy(p: Proxy): Proxy | null {
   return name && relation && idOrNote ? { name, relation, idOrNote } : null;
 }
 
+export type PickupRow = {
+  id: string;
+  recordedAt: Date;
+  household: { code: string; headName: string };
+  volunteer: string;
+  point: string | null;
+  proxy: Proxy | null;
+  voided: { at: Date; by: string; reason: string } | null;
+};
+
+const PICKUP_LIST_LIMIT = 200;
+
+/**
+ * The pickups of one round, newest first, voided ones included so the history
+ * stays visible (MR-16). Same people who can see the expected list.
+ */
+export async function listPickups(
+  db: PrismaClient,
+  actor: Actor,
+  roundId: string
+): Promise<{ status: 200; pickups: PickupRow[]; total: number } | { status: 403 | 404; error: string }> {
+  const denied = authorize(actor, "round.viewExpected");
+  if (denied) return denied;
+  const round = await db.round.findFirst({ where: { id: roundId, organisationId: actor.organisationId }, select: { id: true } });
+  if (!round) return { status: 404, error: "round_not_found" };
+
+  const [rows, total] = await Promise.all([
+    db.pickup.findMany({
+      where: { roundId },
+      orderBy: { recordedAt: "desc" },
+      take: PICKUP_LIST_LIMIT,
+      include: {
+        household: { select: { code: true, headName: true } },
+        volunteer: { select: { name: true } },
+        voidedBy: { select: { name: true } },
+      },
+    }),
+    db.pickup.count({ where: { roundId } }),
+  ]);
+  return {
+    status: 200,
+    total,
+    pickups: rows.map((p) => ({
+      id: p.id,
+      recordedAt: p.recordedAt,
+      household: p.household,
+      volunteer: p.volunteer.name,
+      point: p.point,
+      proxy: p.proxyName ? { name: p.proxyName, relation: p.proxyRelation ?? "", idOrNote: p.proxyIdOrNote ?? "" } : null,
+      voided: p.voidedAt ? { at: p.voidedAt, by: p.voidedBy?.name ?? "", reason: p.voidReason ?? "" } : null,
+    })),
+  };
+}
+
 /**
  * Void a pickup recorded by mistake (MR-16). Coordinator or Admin only,
  * reason required. Voided pickups are ignored by the unique index, so the
