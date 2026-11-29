@@ -37,3 +37,41 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  # MH-09: end-to-end tests in a real browser against a production build.
+  e2e:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: aidledger
+          POSTGRES_PASSWORD: aidledger
+          POSTGRES_DB: aidledger_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://aidledger:aidledger@localhost:5432/aidledger_e2e
+      E2E_DATABASE_URL: postgresql://aidledger:aidledger@localhost:5432/aidledger_e2e
+      AUTH_SECRET: ci-only-secret
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
