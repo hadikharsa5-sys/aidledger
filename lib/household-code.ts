@@ -1,4 +1,5 @@
 import { randomInt } from "node:crypto";
+import type { HouseholdStatus } from "@/generated/prisma/client";
 import { authorize, can } from "@/lib/permissions";
 import type { Actor } from "@/lib/pickups";
 
@@ -34,4 +35,12 @@ export function canPrintCard(
   if (can(actor.role, "household.edit")) return true;
   if (authorize(actor, "household.register")) return false;
   return household.registeredById === actor.userId && now.getTime() - household.createdAt.getTime() < FIRST_PRINT_WINDOW_MS;
+}
+
+// A merged household's old card already points to the household it was merged
+// into, and an inactive household gets no aid, so neither gets a new card.
+export function cardBlockedReason(household: { status: HouseholdStatus }): "merged" | "inactive" | null {
+  if (household.status === "MERGED") return "merged";
+  if (household.status === "INACTIVE") return "inactive";
+  return null;
 }

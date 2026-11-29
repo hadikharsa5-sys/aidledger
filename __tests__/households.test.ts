@@ -261,6 +261,15 @@ describe.skipIf(!TEST_DB)("against Postgres", () => {
       expect(h).toMatchObject({ phone: null, address: null, notes: null, flags: null, members: null });
     });
 
+    it("shows which household a merged one was merged into", async () => {
+      const a = await registerHousehold(db, volunteer, input());
+      const b = await registerHousehold(db, volunteer, input());
+      if (a.status !== 201 || b.status !== 201) throw new Error("not created");
+      await db.household.update({ where: { id: b.householdId }, data: { status: "MERGED", mergedIntoId: a.householdId } });
+      const h = await getHousehold(db, coordinator, b.householdId);
+      expect(h).toMatchObject({ status: "MERGED", mergedInto: { id: a.householdId, code: a.code } });
+    });
+
     it("treats another organisation's household as not found", async () => {
       const r = await registerHousehold(db, volunteer, input());
       if (r.status !== 201) throw new Error("not created");

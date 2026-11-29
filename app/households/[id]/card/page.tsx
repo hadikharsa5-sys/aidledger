@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import QRCode from "qrcode";
 import { prisma } from "@/lib/db";
-import { canPrintCard, qrPayload } from "@/lib/household-code";
+import { canPrintCard, cardBlockedReason, qrPayload } from "@/lib/household-code";
 import { getHousehold } from "@/lib/households";
 import { requireActor } from "@/lib/session";
 import { PrintButton } from "./print-button";
@@ -27,6 +27,29 @@ async function CardPageContent({ params, searchParams }: PageProps<"/households/
 
   const h = await getHousehold(prisma, actor, id);
   if (!h) notFound();
+  const blocked = cardBlockedReason(h);
+  if (blocked) {
+    return (
+      <main className="mx-auto w-full max-w-md px-4 py-6">
+        <Link href={`/households/${h.id}`} className="text-sm text-zinc-600 hover:underline">
+          ← Household
+        </Link>
+        <div role="alert" className="mt-3 rounded-xl bg-[#a3150c] p-4 text-white">
+          <p className="text-xl font-extrabold">Can&apos;t print this card</p>
+          <p className="mt-1">
+            {blocked === "merged"
+              ? "This household was merged into another record. Its old card already points there."
+              : "This household is inactive, so it doesn't get a card."}
+          </p>
+        </div>
+        {blocked === "merged" && h.mergedInto && (
+          <Link href={`/households/${h.mergedInto.id}`} className="mt-4 block font-bold text-[#14508a] underline">
+            Open the household it was merged into ({h.mergedInto.code})
+          </Link>
+        )}
+      </main>
+    );
+  }
   if (!canPrintCard(actor, h)) {
     return (
       <main className="mx-auto w-full max-w-md px-4 py-6">

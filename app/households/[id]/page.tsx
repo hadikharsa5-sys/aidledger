@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { canPrintCard } from "@/lib/household-code";
+import { canPrintCard, cardBlockedReason } from "@/lib/household-code";
 import { getHousehold } from "@/lib/households";
 import { requireActor } from "@/lib/session";
 import { AGE_BAND_LABEL, FLAG_LABEL, formatDateTime, ghostButton, PageHeader, primaryButton, RELATION_LABEL, SEX_LABEL } from "../ui";
@@ -21,7 +21,7 @@ async function HouseholdPageContent({ params, searchParams }: PageProps<"/househ
   const { registered } = await searchParams;
   const h = await getHousehold(prisma, actor, id);
   if (!h) notFound();
-  const printable = canPrintCard(actor, h);
+  const printable = canPrintCard(actor, h) && !cardBlockedReason(h);
 
   return (
     <main className="mx-auto w-full max-w-md px-4 py-6">
@@ -48,7 +48,20 @@ async function HouseholdPageContent({ params, searchParams }: PageProps<"/househ
         {h.status !== "ACTIVE" && (
           <>
             <dt className="text-zinc-600">Status</dt>
-            <dd className="font-bold">{h.status === "MERGED" ? "Merged into another household" : "Inactive"}</dd>
+            <dd className="font-bold">
+              {h.status === "MERGED" && h.mergedInto ? (
+                <>
+                  Merged into{" "}
+                  <Link href={`/households/${h.mergedInto.id}`} className="text-[#14508a] underline">
+                    {h.mergedInto.code}
+                  </Link>
+                </>
+              ) : h.status === "MERGED" ? (
+                "Merged into another household"
+              ) : (
+                "Inactive"
+              )}
+            </dd>
           </>
         )}
         {h.phone && (
@@ -108,7 +121,9 @@ async function HouseholdPageContent({ params, searchParams }: PageProps<"/househ
       )}
 
       <p className="mt-5 text-sm text-zinc-600">
-        If the family loses the card they can still be found by name or phone{printable ? "." : ", and a coordinator can reprint it."}
+        {cardBlockedReason(h)
+          ? "No card is printed for a merged or inactive household."
+          : `If the family loses the card they can still be found by name or phone${printable ? "." : ", and a coordinator can reprint it."}`}
       </p>
 
       <div className="mt-4 flex flex-col gap-2">

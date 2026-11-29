@@ -153,9 +153,23 @@ export function registrationInputFromForm(formData: FormData): RegistrationInput
   };
 }
 
-function isCodeCollision(err: unknown) {
+// P2002 is Prisma's unique-constraint error. Which constraint failed is in
+// meta.target with Prisma's own engine, and in driverAdapterError.cause.constraint
+// with the pg adapter we use (by field list or by index name).
+const CODE_UNIQUE_INDEX = "Household_code_key";
+
+export function isCodeCollision(err: unknown): boolean {
   if (!(err instanceof Prisma.PrismaClientKnownRequestError) || err.code !== "P2002") return false;
-  return JSON.stringify(err.meta ?? {}).includes("code");
+  const meta = (err.meta ?? {}) as {
+    modelName?: string;
+    target?: string[] | string;
+    driverAdapterError?: { cause?: { constraint?: { fields?: string[]; index?: string } } };
+  };
+  if (meta.modelName && meta.modelName !== "Household") return false;
+  const target = meta.target;
+  if (Array.isArray(target) ? target.includes("code") : target === CODE_UNIQUE_INDEX) return true;
+  const constraint = meta.driverAdapterError?.cause?.constraint;
+  return Boolean(constraint?.fields?.includes("code") || constraint?.index === CODE_UNIQUE_INDEX);
 }
 
 /**
@@ -235,6 +249,7 @@ export async function getHousehold(db: PrismaClient, actor: Actor, householdId: 
       consents: { orderBy: { givenAt: "desc" }, include: { recordedBy: { select: { name: true } } } },
       registeredBy: { select: { name: true } },
       organisation: { select: { name: true } },
+      mergedInto: { select: { id: true, code: true } },
     },
   });
   if (!h) return null;
@@ -251,6 +266,7 @@ export async function getHousehold(db: PrismaClient, actor: Actor, householdId: 
     id: h.id,
     code: h.code,
     status: h.status,
+    mergedInto: h.mergedInto,
     organisationId: h.organisationId,
     organisationName: h.organisation.name,
     headName: h.headName,

@@ -3,7 +3,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import QRCode from "qrcode";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { createPrismaClient } from "@/lib/db";
-import { CODE_ALPHABET, CODE_PATTERN, FIRST_PRINT_WINDOW_MS, canPrintCard, generateHouseholdCode, qrPayload } from "@/lib/household-code";
+import { CODE_ALPHABET, CODE_PATTERN, FIRST_PRINT_WINDOW_MS, canPrintCard, cardBlockedReason, generateHouseholdCode, qrPayload } from "@/lib/household-code";
+import { isCodeCollision } from "@/lib/households";
+import { Prisma } from "@/generated/prisma/client";
 import type { Actor } from "@/lib/pickups";
 import { makeHousehold, makeOrganisation, makeUser } from "./helpers/factory";
 
@@ -78,6 +80,37 @@ describe("canPrintCard", () => {
   });
 });
 
+describe("cardBlockedReason", () => {
+  it("blocks merged and inactive households", () => {
+    expect(cardBlockedReason({ status: "MERGED" })).toBe("merged");
+    expect(cardBlockedReason({ status: "INACTIVE" })).toBe("inactive");
+  });
+  it("allows active households", () => {
+    expect(cardBlockedReason({ status: "ACTIVE" })).toBeNull();
+  });
+});
+
+describe("isCodeCollision", () => {
+  const p2002 = (meta: Record<string, unknown>, code = "P2002") =>
+    new Prisma.PrismaClientKnownRequestError("Unique constraint failed", { code, clientVersion: "test", meta });
+
+  it("recognises the code constraint from the pg adapter (index name)", () => {
+    expect(isCodeCollision(p2002({ modelName: "Household", driverAdapterError: { cause: { constraint: { index: "Household_code_key" } } } }))).toBe(true);
+  });
+  it("recognises the code constraint from the pg adapter (field list)", () => {
+    expect(isCodeCollision(p2002({ modelName: "Household", driverAdapterError: { cause: { constraint: { fields: ["code"] } } } }))).toBe(true);
+  });
+  it("recognises the code constraint from Prisma's own engine (meta.target)", () => {
+    expect(isCodeCollision(p2002({ modelName: "Household", target: ["code"] }))).toBe(true);
+  });
+  it("ignores other unique constraints, other models and other errors", () => {
+    expect(isCodeCollision(p2002({ modelName: "Household", driverAdapterError: { cause: { constraint: { index: "Household_other_key" } } } }))).toBe(false);
+    expect(isCodeCollision(p2002({ modelName: "User", target: ["code"] }))).toBe(false);
+    expect(isCodeCollision(p2002({ modelName: "Household", target: ["code"] }, "P2003"))).toBe(false);
+    expect(isCodeCollision(new Error("Household_code_key"))).toBe(false);
+  });
+});
+
 describe.skipIf(!TEST_DB)("against Postgres", () => {
   let db: PrismaClient;
   beforeAll(() => {
@@ -96,5 +129,20 @@ describe.skipIf(!TEST_DB)("against Postgres", () => {
         data: { organisationId: orgId, code: first.code, headName: "X", headNameNormalized: "x", area: "A", registeredById: userId },
       })
     ).rejects.toMatchObject({ code: "P2002" });
+  });
+
+  it("a real duplicate code is a code collision; a duplicate email is not", async () => {
+    const orgId = (await makeOrganisation(db)).id;
+    const user = await makeUser(db, orgId, "VOLUNTEER");
+    const first = await makeHousehold(db, { organisationId: orgId, registeredById: user.id });
+    const dupCode = await db.household
+      .create({ data: { organisationId: orgId, code: first.code, headName: "X", headNameNormalized: "x", area: "A", registeredById: user.id } })
+      .catch((e: unknown) => e);
+    expect(isCodeCollision(dupCode)).toBe(true);
+    const dupEmail = await db.user
+      .create({ data: { organisationId: orgId, email: user.email, name: "Y", passwordHash: "x", role: "VOLUNTEER" } })
+      .catch((e: unknown) => e);
+    expect(dupEmail).toMatchObject({ code: "P2002" });
+    expect(isCodeCollision(dupEmail)).toBe(false);
   });
 });
