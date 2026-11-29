@@ -1,5 +1,5 @@
 import type { Prisma, PrismaClient, Role, RoundStatus } from "@/generated/prisma/client";
-import { listEligibleHouseholds, parseEligibility, type Eligibility, type ExpectedHousehold } from "@/lib/eligibility";
+import { listEligibleHouseholds, parseEligibility, readRoundEligibility, type Eligibility, type ExpectedHousehold } from "@/lib/eligibility";
 import type { Actor } from "@/lib/pickups";
 
 // Distribution rounds (MR-10) and their expected list (MR-11).
@@ -33,7 +33,8 @@ type Failure =
   | { status: 403; error: "forbidden" }
   | { status: 404; error: "round_not_found" }
   | { status: 409; error: "round_closed" | "round_open" | "invalid_transition" | "status_changed"; detail?: string }
-  | { status: 422; error: "no_items" };
+  | { status: 422; error: "no_items" }
+  | { status: 422; error: "invalid_eligibility"; detail: string };
 
 type Valid = {
   name?: string;
@@ -153,13 +154,16 @@ export async function updateRound(
 
   const { items, ...fields } = v.value;
   const updated = await db.$transaction(async (tx) => {
-    // Re-check the status inside the transaction: someone may have opened the
-    // round between our read and this write.
-    const res = await tx.round.updateMany({
-      where: { id: roundId, organisationId: actor.organisationId, status: round.status },
-      data: fields,
-    });
-    if (res.count === 0) return false;
+    // Lock the round's row and re-check its status: someone may have opened the
+    // round between our read and this write. The explicit lock matters when only
+    // the items change: updateMany with no fields doesn't touch the row, so it
+    // wouldn't wait for an open that is running at the same moment.
+    const locked = await tx.$queryRaw<{ id: string }[]>`
+      SELECT "id" FROM "Round"
+      WHERE "id" = ${roundId} AND "organisationId" = ${actor.organisationId} AND "status" = ${round.status}::"RoundStatus"
+      FOR UPDATE`;
+    if (locked.length === 0) return false;
+    if (Object.keys(fields).length) await tx.round.update({ where: { id: roundId }, data: fields });
     if (items) {
       await tx.roundItem.deleteMany({ where: { roundId } });
       await tx.roundItem.createMany({ data: items.map((i) => ({ ...i, roundId })) });
@@ -184,11 +188,20 @@ export async function updateRound(
   return { status: 200 };
 }
 
+/** Thrown inside the open transaction to roll it back when the round has no items. */
+class NoItems extends Error {}
+
 /**
  * MR-10: move a round to its next status (DRAFT → OPEN → CLOSED).
  * A round can only open if it has at least one item. The change is applied
  * only if the round is still in the status we read, so two coordinators
  * clicking at once can't both "win"; the loser gets 409 status_changed.
+ *
+ * The item check is inside the same transaction, after the status update.
+ * That update locks the round's row, and updateRound locks the same row
+ * before it replaces the items, so an open and an edit that removes every
+ * item run one after the other. A check before the transaction could pass,
+ * then the items be removed, and the round open empty.
  */
 export async function changeRoundStatus(
   db: PrismaClient,
@@ -200,25 +213,31 @@ export async function changeRoundStatus(
 
   const round = await db.round.findFirst({
     where: { id: roundId, organisationId: actor.organisationId },
-    include: { _count: { select: { items: true } } },
+    select: { status: true },
   });
   if (!round) return { status: 404, error: "round_not_found" };
   const from = round.status;
   if (!TRANSITIONS[from].includes(to)) {
     return { status: 409, error: "invalid_transition", detail: `${from} → ${to} is not allowed` };
   }
-  if (to === "OPEN" && round._count.items === 0) return { status: 422, error: "no_items" };
 
-  const changed = await db.$transaction(async (tx) => {
-    const res = await tx.round.updateMany({
-      where: { id: roundId, organisationId: actor.organisationId, status: from },
-      data: { status: to },
+  try {
+    const changed = await db.$transaction(async (tx) => {
+      const res = await tx.round.updateMany({
+        where: { id: roundId, organisationId: actor.organisationId, status: from },
+        data: { status: to },
+      });
+      if (res.count === 0) return false;
+      // Counted after the row lock above, so it sees any edit that finished first.
+      if (to === "OPEN" && (await tx.roundItem.count({ where: { roundId } })) === 0) throw new NoItems();
+      await audit(tx, actor, "ROUND_STATUS_CHANGED", roundId, { status: from }, { status: to });
+      return true;
     });
-    if (res.count === 0) return false;
-    await audit(tx, actor, "ROUND_STATUS_CHANGED", roundId, { status: from }, { status: to });
-    return true;
-  });
-  if (!changed) return { status: 409, error: "status_changed" };
+    if (!changed) return { status: 409, error: "status_changed" };
+  } catch (err) {
+    if (err instanceof NoItems) return { status: 422, error: "no_items" }; // the throw rolled the status change back
+    throw err;
+  }
   return { status: 200, from, to };
 }
 
@@ -237,8 +256,8 @@ export async function getExpectedList(
     select: { eligibility: true },
   });
   if (!round) return { status: 404, error: "round_not_found" };
-  const parsed = parseEligibility(round.eligibility);
-  const rules = parsed.ok ? parsed.rules : {};
-  const households = await listEligibleHouseholds(db, actor.organisationId, rules);
+  const parsed = readRoundEligibility(round.eligibility);
+  if (!parsed.ok) return { status: 422, error: "invalid_eligibility", detail: parsed.error };
+  const households = await listEligibleHouseholds(db, actor.organisationId, parsed.rules);
   return { status: 200, count: households.length, households };
 }

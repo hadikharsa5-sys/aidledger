@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { createPrismaClient } from "@/lib/db";
-import { checkEligibility, parseEligibility, type Eligibility } from "@/lib/eligibility";
+import { checkEligibility, parseEligibility, readRoundEligibility, type Eligibility } from "@/lib/eligibility";
 import type { Actor } from "@/lib/pickups";
 import { changeRoundStatus, createRound, getExpectedList, updateRound, type RoundInput } from "@/lib/rounds";
 import { generateHouseholds } from "../prisma/seed-data/households";
@@ -21,6 +21,20 @@ describe("parseEligibility", () => {
   });
   it("treats a minimum size of 1 as no rule", () => expect(parseEligibility({ minHouseholdSize: 1 })).toEqual({ ok: true, rules: {} }));
   it("rejects unknown fields", () => expect(parseEligibility({ income: 3 }).ok).toBe(false));
+});
+
+describe("readRoundEligibility", () => {
+  it("reads saved rules", () =>
+    expect(readRoundEligibility({ areas: ["Mina"] })).toEqual({ ok: true, rules: { areas: ["Mina"] } }));
+  it("reads saved empty rules as everyone eligible", () => expect(readRoundEligibility({})).toEqual({ ok: true, rules: {} }));
+  it("treats missing saved rules as an error, not as everyone eligible", () => {
+    expect(readRoundEligibility(null).ok).toBe(false);
+    expect(readRoundEligibility(undefined).ok).toBe(false);
+  });
+  it("treats unreadable saved rules as an error", () => {
+    expect(readRoundEligibility("Mina").ok).toBe(false);
+    expect(readRoundEligibility({ areas: "Mina" }).ok).toBe(false);
+  });
 });
 
 describe.skipIf(!TEST_DB)("rounds against Postgres", () => {
@@ -119,6 +133,20 @@ describe.skipIf(!TEST_DB)("rounds against Postgres", () => {
     it("won't open a round with no items", async () => {
       const id = await create({ items: [] });
       expect(await changeRoundStatus(db, coordinator, id, "OPEN")).toEqual({ status: 422, error: "no_items" });
+    });
+
+    it("never opens empty when the items are removed at the same moment", async () => {
+      // Opening and "remove every item" race. Whichever order Postgres runs them
+      // in, the round must not end up Open with no items.
+      for (let run = 0; run < 30; run++) {
+        const id = await create();
+        await Promise.all([
+          changeRoundStatus(db, coordinator, id, "OPEN"),
+          updateRound(db, admin, id, { items: [] }),
+        ]);
+        const after = await db.round.findUniqueOrThrow({ where: { id }, include: { _count: { select: { items: true } } } });
+        expect({ run, status: after.status, items: after._count.items }).not.toMatchObject({ status: "OPEN", items: 0 });
+      }
     });
 
     it("refuses volunteers (server-checked)", async () => {
@@ -278,6 +306,15 @@ describe.skipIf(!TEST_DB)("rounds against Postgres", () => {
       if (after.status !== 200) throw new Error("unexpected");
       expect(after.count).toBe(1);
       expect(after.households.map((h) => h.id)).toEqual([a.id]);
+    });
+
+    it("returns an error, not every household, when the saved rules can't be read", async () => {
+      for (const broken of [null, "Tripoli", { areas: "Tripoli" }, { income: 3 }]) {
+        const id = await create();
+        // Rules can only get like this by writing to the database directly; the forms always validate them.
+        await db.$executeRaw`UPDATE "Round" SET "eligibility" = ${JSON.stringify(broken)}::jsonb WHERE "id" = ${id}`;
+        expect(await getExpectedList(db, coordinator, id)).toMatchObject({ status: 422, error: "invalid_eligibility" });
+      }
     });
 
     it("is for coordinators, managers and admins, not volunteers", async () => {
