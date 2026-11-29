@@ -41,7 +41,9 @@ DRAFT ──open──▶ OPEN ──close──▶ CLOSED
 
 - The only moves are Draft → Open and Open → Closed. There is no way back: a closed round stays closed, and an open
   round can't go back to draft because pickups may already exist.
-- A round needs **at least one item** before it can open (`422 no_items`).
+- A round needs **at least one item** before it can open (`422 no_items`). The items are counted inside the same
+  transaction as the status change, after the round row is locked, and edits lock that row too. So opening a round
+  and removing all its items at the same moment can't leave an Open round with no items.
 - **Draft:** everything can be edited.
 - **Open:** only name, date and location can change. Items and eligibility are locked (`409 round_open`), so every
   family in the round gets the same thing under the same rules.
@@ -66,6 +68,11 @@ the rules that are set:
 An empty rule set means everyone is eligible. `checkEligibility` returns the first rule that fails (`area`, `flags`
 or `household_size`), and the "Not eligible" screen shows it to the volunteer in plain words.
 
+Saved rules are read with `readRoundEligibility`. If they are missing or can't be parsed, that is an **error**
+(`422 invalid_eligibility`), never "no rules": otherwise every household would count as eligible. The expected list,
+the card lookup, search and `recordPickup` all refuse, the round page shows a red warning, and the scan screen says
+"Round rules can't be read". Forms always validate rules, so this only happens if the database is edited directly.
+
 ### Expected list (MR-11)
 
 The **active** households that pass the rules. Merged households are left out (they point to the household that
@@ -84,7 +91,8 @@ In order, it checks:
 3. The round belongs to the user's organisation (`404`) and is Open (`422 round_not_open`).
 4. The card code belongs to a household in the same organisation (`404 household_not_found`) that is not merged or
    inactive (`422`).
-5. The household passes the round's eligibility rules (`422 not_eligible` with the reason).
+5. The round's rules can be read (`422 invalid_eligibility`) and the household passes them (`422 not_eligible` with
+   the reason).
 
 Then, **in one transaction**, it inserts the pickup (with a copy of the items given, the volunteer, the table/point and
 the proxy) and writes the `PICKUP_RECORDED` audit row. Both are saved, or neither is.
