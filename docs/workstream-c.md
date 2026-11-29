@@ -161,7 +161,7 @@ no pickup row and no audit row.
 - **Camera:** uses `qr-scanner`, which decodes in a web worker and uses the phone's built-in barcode reader when there
   is one. The same card is ignored for 3 seconds, so one card isn't scanned twice by accident.
 - **Type the code:** for a damaged card or a phone without a camera.
-- **Search:** at least 2 characters. It matches the card code from the start, the phone number (last digits, with or
+- **Search:** at least 2 characters. It matches the card code from the start (letters-only codes too), the phone number (last digits, with or
   without +961 or 0), or the name. Name search uses `pg_trgm` word similarity, so spelling differences
   ("Atieh" and "Attiyeh") and typos still match. It shows up to 20 active households and answers in under a second on
   500 households.
