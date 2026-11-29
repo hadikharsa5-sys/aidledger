@@ -1,10 +1,12 @@
+import { randomUUID } from "node:crypto";
 import type { PrismaClient, Role, RoundStatus, VulnerabilityFlag } from "@/generated/prisma/client";
 import type { Eligibility } from "@/lib/pickups";
 
 // Small helpers that create fake rows for tests. Synthetic data only.
 
-let seq = 0;
-const next = () => `${Date.now().toString(36)}-${++seq}`;
+// Random, not time-based: test files run in parallel workers, and two of them
+// can start in the same millisecond, which gave duplicate emails and codes.
+const next = () => randomUUID().slice(0, 13);
 
 export async function makeOrganisation(db: PrismaClient) {
   return db.organisation.create({ data: { name: `Test NGO ${next()}` } });
