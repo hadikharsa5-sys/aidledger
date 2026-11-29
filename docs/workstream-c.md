@@ -150,6 +150,9 @@ no pickup row and no audit row.
   `404 pickup_not_found_or_already_voided` and only one audit row.
 - "Pickups recorded" on the round pages counts only pickups that are not voided. The pickup history on the round page
   shows voided ones struck through, with who cancelled them, when and why.
+- **Only while the round is Open.** A Closed round's numbers go into donor reports, so a void there gives
+  `409 round_closed` and the Void button is hidden. The round's row is locked (`FOR SHARE`) before the void, so a
+  void and a close at the same moment run one after the other.
 
 ### The scan screen (MR-13, MR-14)
 
@@ -162,6 +165,8 @@ no pickup row and no audit row.
   without +961 or 0), or the name. Name search uses `pg_trgm` word similarity, so spelling differences
   ("Atieh" and "Attiyeh") and typos still match. It shows up to 20 active households and answers in under a second on
   500 households.
+- **No phone on screen (HK-16):** volunteers see the name, area, card code and household size only. The phone is not
+  shown, masked or not, and is never sent to the browser; search can still match on it.
 - **Result screens:** Eligible (green, with the items and Confirm), Already collected (red, with who, when, where and
   the proxy), Not eligible (orange, with the reason). There are also screens for a replaced (merged) card, an inactive
   household, an unknown card and a round that isn't open.
@@ -239,5 +244,5 @@ These are checked on the server in every function above, not only by hiding butt
 - **MR-19:** offline pickups that sync later. `Pickup.recordedAt` (when it happened) is already separate from
   `createdAt` (when the server saved it) for this.
 - **MR-20:** donor PDF export.
-- **Voiding in a closed round** is allowed for now, so mistakes can be fixed after the day. It changes the numbers
-  in donor reports, so the team may decide to block it.
+- **Reopening a closed round:** corrections after closing are meant to go through reopening the round (audited).
+  Rounds can't be reopened yet (Closed is final), so that move still needs to be built.
