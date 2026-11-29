@@ -195,10 +195,10 @@ export async function listPickups(
  * household can then collect again.
  *
  * Only while the round is OPEN. A Closed round's numbers feed donor reports,
- * so they don't change after the day; a correction after closing means
- * reopening the round, which is audited. The round's row is locked (FOR SHARE)
- * first, so a void and a close running at the same moment go one after the
- * other: the void either finishes before the close, or sees the round closed.
+ * so they don't change after the day: a closed round is final. The round's
+ * row is locked (FOR SHARE) first, so a void and a close running at the same
+ * moment go one after the other: the void either finishes before the close,
+ * or sees the round closed.
  */
 export async function voidPickup(
   db: PrismaClient,
