@@ -12,7 +12,7 @@ const MESSAGES: Record<string, string> = {
   reason_required: "Write why this pickup is being cancelled.",
   forbidden: "Only coordinators and admins can cancel a pickup.",
   pickup_not_found_or_already_voided: "This pickup was already cancelled. Reload the page.",
-  round_closed: "This round is closed, so its pickups can't be cancelled. Reopen the round first.",
+  round_closed: "This round is closed, so its pickups can't be cancelled.",
 };
 
 export function VoidButton({
