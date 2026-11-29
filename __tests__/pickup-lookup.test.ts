@@ -111,6 +111,14 @@ describe.skipIf(!TEST_DB)("pickup lookup and search (MR-13, MR-14)", () => {
       const draft = await makeRound(db, { organisationId: orgId, createdById: coord.id, status: "DRAFT" });
       expect((await lookupByCode(db, volunteer, draft.id, "x")).state).toBe("round_not_open");
     });
+
+    it("refuses, rather than showing everyone as eligible, when the round's rules can't be read", async () => {
+      const coord = await makeUser(db, orgId, "COORDINATOR");
+      const broken = await makeRound(db, { organisationId: orgId, createdById: coord.id });
+      await db.$executeRaw`UPDATE "Round" SET "eligibility" = '"Tripoli"'::jsonb WHERE "id" = ${broken.id}`;
+      expect((await lookupByCode(db, volunteer, broken.id, "x")).state).toBe("invalid_eligibility");
+      expect(await searchHouseholds(db, volunteer, broken.id, "fatima")).toEqual({ status: 422, error: "invalid_eligibility" });
+    });
   });
 
   describe("searchHouseholds", () => {

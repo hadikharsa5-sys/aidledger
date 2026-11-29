@@ -37,6 +37,21 @@ async function ScanPageContent({ params }: { params: Promise<{ id: string }> }) 
     );
   }
 
+  // Unreadable rules: nobody can be checked, so no scanning until a coordinator fixes them.
+  if (!round.eligibility) {
+    return (
+      <main className="mx-auto w-full max-w-md px-4 py-8">
+        <Link href={`/rounds/${id}`} className="text-sm text-zinc-600 hover:underline">
+          ← {round.name}
+        </Link>
+        <div className="mt-4 rounded-lg border-2 border-red-800 bg-red-50 p-5 text-red-950">
+          <p className="text-2xl font-bold">✕ Round rules can&apos;t be read</p>
+          <p className="mt-1 text-lg">Pickups can&apos;t be checked. Ask the coordinator.</p>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <PickupStation
       round={{

@@ -120,6 +120,17 @@ describe.skipIf(!TEST_DB)("against Postgres", () => {
       expect((await recordPickup(db, volunteer, { roundId: bigFamilies.id, householdCode: big.code })).status).toBe(201);
     });
 
+    it("refuses the pickup, rather than letting everyone collect, when the round's rules can't be read", async () => {
+      const r = await round();
+      await db.$executeRaw`UPDATE "Round" SET "eligibility" = '{"areas":"Mina"}'::jsonb WHERE "id" = ${r.id}`;
+      const hh = await household();
+      expect(await recordPickup(db, volunteer, { roundId: r.id, householdCode: hh.code })).toEqual({
+        status: 422,
+        error: "invalid_eligibility",
+      });
+      expect(await db.pickup.count({ where: { roundId: r.id } })).toBe(0);
+    });
+
     it("rejects merged households, unknown codes and households from another organisation", async () => {
       const r = await round();
       const merged = await household({ status: "MERGED" });
