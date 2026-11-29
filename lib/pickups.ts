@@ -193,12 +193,18 @@ export async function listPickups(
  * Void a pickup recorded by mistake (MR-16). Coordinator or Admin only,
  * reason required. Voided pickups are ignored by the unique index, so the
  * household can then collect again.
+ *
+ * Only while the round is OPEN. A Closed round's numbers feed donor reports,
+ * so they don't change after the day; a correction after closing means
+ * reopening the round, which is audited. The round's row is locked (FOR SHARE)
+ * first, so a void and a close running at the same moment go one after the
+ * other: the void either finishes before the close, or sees the round closed.
  */
 export async function voidPickup(
   db: PrismaClient,
   actor: Actor,
   input: { pickupId: string; reason: string }
-): Promise<{ status: 200 } | { status: 400 | 403 | 404; error: string }> {
+): Promise<{ status: 200 } | { status: 400 | 403 | 404; error: string } | { status: 409; error: "round_closed" }> {
   const denied = authorize(actor, "pickup.void");
   if (denied) return denied;
   const reason = input.reason?.trim();
@@ -206,8 +212,16 @@ export async function voidPickup(
 
   return db.$transaction(async (tx) => {
     // Scoped to the caller's organisation: another NGO's pickup is "not found".
-    const res = await tx.pickup.updateMany({
+    const pickup = await tx.pickup.findFirst({
       where: { id: input.pickupId, voidedAt: null, round: { organisationId: actor.organisationId } },
+      select: { roundId: true },
+    });
+    if (!pickup) return { status: 404 as const, error: "pickup_not_found_or_already_voided" };
+    const [round] = await tx.$queryRaw<{ status: string }[]>`
+      SELECT "status" FROM "Round" WHERE "id" = ${pickup.roundId} FOR SHARE`;
+    if (round?.status !== "OPEN") return { status: 409 as const, error: "round_closed" as const };
+    const res = await tx.pickup.updateMany({
+      where: { id: input.pickupId, voidedAt: null },
       data: { voidedAt: new Date(), voidedById: actor.userId, voidReason: reason },
     });
     if (res.count === 0) return { status: 404 as const, error: "pickup_not_found_or_already_voided" };

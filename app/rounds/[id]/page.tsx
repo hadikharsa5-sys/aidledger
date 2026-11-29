@@ -30,7 +30,8 @@ async function RoundPageContent({ params }: { params: Promise<{ id: string }> })
   const expected = can(actor.role, "round.viewExpected") ? await getExpectedList(prisma, actor, id) : null;
   const rules = round.eligibility;
   const pickups = can(actor.role, "round.viewExpected") ? await listPickups(prisma, actor, id) : null;
-  const canVoid = can(actor.role, "pickup.void");
+  // Voiding is only allowed while the round is open (a Closed round's numbers are final).
+  const canVoid = can(actor.role, "pickup.void") && round.status === "OPEN";
 
   return (
     <main className="mx-auto w-full max-w-4xl px-4 py-8">
