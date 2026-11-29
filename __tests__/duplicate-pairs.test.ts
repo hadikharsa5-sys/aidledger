@@ -14,12 +14,10 @@ const pairs = generateDuplicatePairs(households);
 const isArabic = (s: string) => /[؀-ۿ]/.test(s);
 
 describe("labelled duplicate pairs (MH-08)", () => {
-  it("creates 50 pairs with every variation type at least 5 times", () => {
+  it(`creates 50 pairs, exactly ${PAIRS_PER_TYPE} of each variation type`, () => {
     expect(pairs).toHaveLength(50);
     for (const type of VARIATION_TYPES) {
-      const n = pairs.filter((p) => p.type === type).length;
-      expect(n).toBe(PAIRS_PER_TYPE);
-      expect(n).toBeGreaterThanOrEqual(5);
+      expect(pairs.filter((p) => p.type === type)).toHaveLength(PAIRS_PER_TYPE);
     }
   });
 
@@ -32,7 +30,26 @@ describe("labelled duplicate pairs (MH-08)", () => {
   });
 
   it("does not change the 500 base households", () => {
-    expect(generateHouseholds()).toEqual(households);
+    // Generating the duplicates must not modify the households it is given.
+    const base = generateHouseholds();
+    const before = structuredClone(base);
+    generateDuplicatePairs(base);
+    expect(base).toEqual(before);
+
+    // Checked against the committed label file, not against the generator itself:
+    // still 500 households, and every labelled original is still there unchanged.
+    expect(base).toHaveLength(labelFile.households);
+    const byCode = new Map(base.map((h) => [h.code, h]));
+    for (const { pair, original } of labelFile.pairs) {
+      const h = byCode.get(original.code);
+      expect(h, `${pair} original ${original.code}`).toBeDefined();
+      expect({ code: h!.code, headName: h!.headName, phone: h!.phone, area: h!.area }).toEqual({
+        code: original.code,
+        headName: original.headName,
+        phone: original.phone,
+        area: original.area,
+      });
+    }
   });
 
   it("is deterministic", () => {
