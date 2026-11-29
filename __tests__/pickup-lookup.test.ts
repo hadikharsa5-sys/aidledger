@@ -159,6 +159,13 @@ describe.skipIf(!TEST_DB)("pickup lookup and search (MR-13, MR-14)", () => {
       expect(await ids(fatima.code.slice(0, -2).toLowerCase())).toContain(fatima.id);
     });
 
+    it("finds a card code with no digits in it", async () => {
+      const h = await household({ name: "Rima Letters" });
+      await db.household.update({ where: { id: h.id }, data: { code: "AL-PFSFRQ" } });
+      expect(await ids("al-pfsf")).toContain(h.id);
+      expect(await ids("AL-PFSFRQ")).toContain(h.id);
+    });
+
     it("shows each result's status for this round", async () => {
       const res = await searchHouseholds(db, volunteer, roundId, "haddad");
       const row = res.status === 200 ? res.results.find((r) => r.household.id === fatima.id) : undefined;

@@ -168,9 +168,10 @@ export async function searchHouseholds(db: PrismaClient, actor: Actor, roundId: 
   const ids = new Set<string>();
   const orgId = actor.organisationId;
 
-  // Card code, typed by hand.
+  // Card code, typed by hand. Codes can be all letters ("AL-PFSFRJ"), so a
+  // digit isn't required; a name-like query only costs one extra indexed lookup.
   const code = normaliseCode(q);
-  if (/^[A-Z0-9-]{4,}$/.test(code) && /\d/.test(code)) {
+  if (/^[A-Z0-9-]{4,}$/.test(code)) {
     const byCode = await db.household.findMany({
       where: { organisationId: orgId, status: "ACTIVE", code: { startsWith: code, mode: "insensitive" } },
       select: { id: true },
