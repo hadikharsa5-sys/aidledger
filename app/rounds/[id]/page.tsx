@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db";
 import { can } from "@/lib/permissions";
 import { getExpectedList, getRound } from "@/lib/rounds";
 import { requireActor } from "@/lib/session";
-import { FLAG_LABEL, formatDate, PageHeader, RulesUnreadable, secondaryButtonClass, StatusBadge } from "../ui";
+import { buttonClass, FLAG_LABEL, formatDate, PageHeader, RulesUnreadable, secondaryButtonClass, StatusBadge } from "../ui";
 import { StatusButton } from "./status-button";
 
 // The page reads the session and the database at request time, so with
@@ -39,6 +39,11 @@ async function RoundPageContent({ params }: { params: Promise<{ id: string }> })
         )}
         {canManage && round.status === "DRAFT" && <StatusButton roundId={id} to="OPEN" label="Open round" />}
         {canManage && round.status === "OPEN" && <StatusButton roundId={id} to="CLOSED" label="Close round" />}
+        {round.status === "OPEN" && can(actor.role, "pickup.record") && (
+          <Link href={`/rounds/${id}/scan`} className={buttonClass}>
+            Start scanning
+          </Link>
+        )}
       </PageHeader>
 
       {round.eligibilityError && (

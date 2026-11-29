@@ -1,0 +1,626 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import type QrScannerType from "qr-scanner";
+import { lookupCardAction, recordPickupAction, searchHouseholdsAction } from "@/app/pickups/actions";
+import type { Eligibility } from "@/lib/eligibility";
+import type { HouseholdSummary, LookupResult } from "@/lib/pickup-lookup";
+import type { Proxy } from "@/lib/pickups";
+import { FLAG_LABEL } from "../../ui";
+
+// MR-13 (scan with search fallback) and MR-14 (result screens, proxy pickup),
+// following the MR-08 designs in docs/design/pickup-screens.html.
+// The camera opens once and stays open between families, because starting it is
+// slow on old phones (MR-09). Scans are ignored while a result is on screen.
+
+type Round = { id: string; name: string; items: { name: string; quantity: number }[]; eligibility: Eligibility };
+type View = { kind: "scan" } | { kind: "search" } | { kind: "result"; result: LookupResult };
+
+const POINT_KEY = "aidledger.pickupPoint";
+const SAME_CODE_COOLDOWN_MS = 3000;
+
+export function PickupStation({ round, initialCollected }: { round: Round; initialCollected: number }) {
+  const [view, setView] = useState<View>({ kind: "scan" });
+  const [collected, setCollected] = useState(initialCollected);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const last = useRef<{ code: string; at: number }>({ code: "", at: 0 });
+
+  // The table / point is set once per volunteer and remembered on this phone.
+  // Kept in a ref (the input is uncontrolled) so restoring it doesn't re-render.
+  const pointRef = useRef("");
+  const pointInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(POINT_KEY);
+      if (saved && pointInput.current) {
+        pointInput.current.value = saved;
+        pointRef.current = saved;
+      }
+    } catch {}
+  }, []);
+  const savePoint = (value: string) => {
+    pointRef.current = value;
+    try {
+      localStorage.setItem(POINT_KEY, value);
+    } catch {}
+  };
+  const getPoint = () => pointRef.current;
+
+  const lookup = useCallback(
+    (code: string) => {
+      startTransition(async () => {
+        const result = await lookupCardAction(round.id, code);
+        setNotice(null);
+        setView({ kind: "result", result });
+      });
+    },
+    [round.id]
+  );
+
+  const onScan = useCallback(
+    (code: string) => {
+      const now = Date.now();
+      if (pending) return;
+      if (code === last.current.code && now - last.current.at < SAME_CODE_COOLDOWN_MS) return;
+      last.current = { code, at: now };
+      lookup(code);
+    },
+    [lookup, pending]
+  );
+
+  const nextFamily = () => {
+    last.current = { code: "", at: 0 };
+    setView({ kind: "scan" });
+  };
+
+  return (
+    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 pb-6 pt-4 text-[17px]">
+      <header className="mb-3 flex items-start justify-between gap-3">
+        <div>
+          <Link href={`/rounds/${round.id}`} className="text-sm text-zinc-600 dark:text-zinc-400 hover:underline">
+            ← Round
+          </Link>
+          <h1 className="text-xl font-semibold leading-tight">{round.name}</h1>
+        </div>
+        <p className="shrink-0 rounded-md bg-zinc-100 dark:bg-zinc-800 px-3 py-1 text-right text-sm" aria-live="polite">
+          Collected
+          <br />
+          <span className="text-lg font-semibold tabular-nums">{collected}</span>
+        </p>
+      </header>
+
+      {/* Kept mounted (only hidden) so the camera doesn't restart for every family. */}
+      <section hidden={view.kind !== "scan"} aria-label="Scan a card">
+        <Camera paused={view.kind !== "scan" || pending} onCode={onScan} />
+        {notice && (
+          <p role="status" className="mt-3 rounded-md bg-green-800 px-4 py-3 font-semibold text-white">
+            ✓ {notice}
+          </p>
+        )}
+        {pending && <p className="mt-3 text-center text-zinc-600 dark:text-zinc-400">Checking card…</p>}
+        <TypeCode onSubmit={lookup} disabled={pending} />
+        <button type="button" onClick={() => setView({ kind: "search" })} className="mt-3 w-full rounded-lg border-2 border-zinc-900 dark:border-zinc-100 px-4 py-3 text-lg font-semibold">
+          No card? Search instead
+        </button>
+        <label className="mt-4 block text-sm text-zinc-700 dark:text-zinc-300">
+          Your table or point (optional)
+          <input
+            ref={pointInput}
+            defaultValue=""
+            onChange={(e) => savePoint(e.target.value)}
+            maxLength={40}
+            placeholder="e.g. Table 2"
+            className="mt-1 block w-full rounded-md border border-zinc-300 dark:border-zinc-600 px-3 py-2 text-base"
+          />
+        </label>
+      </section>
+
+      {view.kind === "search" && (
+        <Search
+          roundId={round.id}
+          onPick={(h) => lookup(h.code)}
+          onBack={nextFamily}
+          busy={pending}
+        />
+      )}
+
+      {view.kind === "result" && (
+        <Result
+          round={round}
+          result={view.result}
+          getPoint={getPoint}
+          onRecorded={(name) => {
+            setCollected((n) => n + 1);
+            setNotice(`Recorded for ${name}`);
+            nextFamily();
+          }}
+          onReplace={(result) => setView({ kind: "result", result })}
+          onNext={nextFamily}
+          onSearch={() => setView({ kind: "search" })}
+        />
+      )}
+    </main>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Camera
+
+function Camera({ paused, onCode }: { paused: boolean; onCode: (code: string) => void }) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const scannerRef = useRef<QrScannerType | null>(null);
+  const pausedRef = useRef(paused);
+  const onCodeRef = useRef(onCode);
+  const [state, setState] = useState<"starting" | "on" | "error">("starting");
+  const [error, setError] = useState("");
+  const [hasFlash, setHasFlash] = useState(false);
+  const [flashOn, setFlashOn] = useState(false);
+
+  useEffect(() => {
+    pausedRef.current = paused;
+    onCodeRef.current = onCode;
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+    let scanner: QrScannerType | null = null;
+    (async () => {
+      try {
+        // qr-scanner decodes in a web worker and uses Chrome's built-in
+        // BarcodeDetector when the phone has it (MR-09).
+        const { default: QrScanner } = await import("qr-scanner");
+        if (cancelled || !videoRef.current) return;
+        scanner = new QrScanner(
+          videoRef.current,
+          (r) => {
+            if (!pausedRef.current && r.data) onCodeRef.current(r.data.trim());
+          },
+          { preferredCamera: "environment", maxScansPerSecond: 10, highlightScanRegion: true, returnDetailedScanResult: true }
+        );
+        await scanner.start();
+        if (cancelled) return;
+        scannerRef.current = scanner;
+        setState("on");
+        setHasFlash(await scanner.hasFlash());
+      } catch (e) {
+        if (cancelled) return;
+        setState("error");
+        setError(typeof e === "string" ? e : e instanceof Error ? e.message : "Camera not available");
+      }
+    })();
+    return () => {
+      cancelled = true;
+      scanner?.destroy();
+      scannerRef.current = null;
+    };
+  }, []);
+
+  const toggleFlash = async () => {
+    const s = scannerRef.current;
+    if (!s) return;
+    await s.toggleFlash();
+    setFlashOn(s.isFlashOn());
+  };
+
+  return (
+    <div>
+      <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-zinc-900">
+        <video ref={videoRef} className="h-full w-full object-cover" playsInline muted />
+        {state !== "on" && (
+          <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-white">
+            {state === "starting" ? "Starting camera…" : `Camera not available (${error}). Type the card code or search instead.`}
+          </p>
+        )}
+      </div>
+      <div className="mt-2 flex items-center justify-between">
+        <p className="text-zinc-700 dark:text-zinc-300">Point at the QR card</p>
+        {hasFlash && (
+          <button type="button" onClick={toggleFlash} aria-pressed={flashOn} className="rounded-md border border-zinc-300 dark:border-zinc-600 px-3 py-1.5 text-sm font-medium">
+            {flashOn ? "Light off" : "Light"}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function TypeCode({ onSubmit, disabled }: { onSubmit: (code: string) => void; disabled: boolean }) {
+  const [code, setCode] = useState("");
+  return (
+    <form
+      className="mt-3 flex gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (code.trim()) onSubmit(code);
+        setCode("");
+      }}
+    >
+      <label className="sr-only" htmlFor="card-code">
+        Card code
+      </label>
+      <input
+        id="card-code"
+        value={code}
+        onChange={(e) => setCode(e.target.value)}
+        placeholder="Or type the card code"
+        autoCapitalize="characters"
+        autoComplete="off"
+        className="min-w-0 flex-1 rounded-md border border-zinc-300 dark:border-zinc-600 px-3 py-2 font-mono text-base uppercase"
+      />
+      <button type="submit" disabled={disabled || !code.trim()} className="rounded-md bg-zinc-900 px-4 py-2 font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900 disabled:opacity-50">
+        Check
+      </button>
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Search fallback (MR-13)
+
+type Row = Extract<LookupResult, { household: HouseholdSummary }>;
+
+const ROW_BADGE: Record<Row["state"], { label: string; cls: string }> = {
+  eligible: { label: "Eligible", cls: "bg-green-800 text-white" },
+  collected: { label: "Collected", cls: "bg-red-800 text-white" },
+  not_eligible: { label: "Not eligible", cls: "bg-orange-800 text-white" },
+  merged: { label: "Replaced", cls: "bg-orange-800 text-white" },
+  inactive: { label: "Inactive", cls: "bg-zinc-700 text-white" },
+};
+
+function Search({ roundId, onPick, onBack, busy }: { roundId: string; onPick: (h: HouseholdSummary) => void; onBack: () => void; busy: boolean }) {
+  const [query, setQuery] = useState("");
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const seq = useRef(0);
+
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) return;
+    const mine = ++seq.current;
+    const t = setTimeout(async () => {
+      const res = await searchHouseholdsAction(roundId, q);
+      if (mine !== seq.current) return; // a newer search is already on its way
+      if (res.status === 200) {
+        setRows(res.results);
+        setError(null);
+      } else {
+        setRows(null);
+        setError(
+          res.error === "round_not_open"
+            ? "The round is not open any more."
+            : res.error === "invalid_eligibility"
+              ? "This round's rules can't be read. Ask the coordinator."
+              : "Search failed. Try again."
+        );
+      }
+    }, 250);
+    return () => clearTimeout(t);
+  }, [query, roundId]);
+
+  const short = query.trim().length < 2;
+
+  return (
+    <section aria-label="Find household">
+      <button type="button" onClick={onBack} className="mb-2 text-sm text-zinc-600 dark:text-zinc-400 hover:underline">
+        ← Back to camera
+      </button>
+      <h2 className="text-2xl font-semibold">Find household</h2>
+      <label htmlFor="search" className="mt-2 block text-zinc-700 dark:text-zinc-300">
+        Name, phone or card code
+      </label>
+      <input
+        id="search"
+        type="search"
+        autoFocus
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        autoComplete="off"
+        className="mt-1 block w-full rounded-md border-2 border-zinc-900 dark:border-zinc-100 px-3 py-3 text-lg"
+      />
+      <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">Arabic and Latin spellings both work. A phone number finds the family but is never shown.</p>
+
+      {error && <p className="mt-4 text-red-800 dark:text-red-300">{error}</p>}
+      {!short && rows && rows.length === 0 && <p className="mt-4 text-zinc-700 dark:text-zinc-300">No household found. Check the spelling or try the phone number.</p>}
+      {!short && rows && rows.length > 0 && (
+        <ul className="mt-4 divide-y divide-zinc-200 rounded-lg border border-zinc-200 dark:border-zinc-700">
+          {rows.map((r) => (
+            <li key={r.household.id}>
+              <button type="button" disabled={busy} onClick={() => onPick(r.household)} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left disabled:opacity-60">
+                <span className="min-w-0">
+                  <span className="block truncate font-semibold">
+                    <bdi>{r.household.headName}</bdi>
+                  </span>
+                  <span className="block text-sm text-zinc-600 dark:text-zinc-400">
+                    {r.household.area} · Card <span className="font-mono">{r.household.code}</span>
+                  </span>
+                </span>
+                <span className={`shrink-0 rounded px-2 py-0.5 text-sm font-semibold ${ROW_BADGE[r.state].cls}`}>{ROW_BADGE[r.state].label}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Result screens (MR-14)
+
+function formatWhen(d: Date) {
+  const date = new Date(d);
+  const fmt = (x: Date, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Beirut", ...o }).format(x);
+  const today = fmt(date, { dateStyle: "short" }) === fmt(new Date(), { dateStyle: "short" });
+  return `${today ? "Today" : fmt(date, { day: "numeric", month: "short" })}, ${fmt(date, { hour: "2-digit", minute: "2-digit" })}`;
+}
+
+function reasonText(result: Extract<LookupResult, { state: "not_eligible" }>, rules: Eligibility) {
+  const h = result.household;
+  switch (result.reason) {
+    case "area":
+      return `Area ${h.area} is not in this round.`;
+    case "flags":
+      return `This round is only for households with: ${(rules.flags ?? []).map((f) => FLAG_LABEL[f]).join(", ")}.`;
+    case "household_size":
+      return `${h.size} ${h.size === 1 ? "person" : "people"}; this round is for ${rules.minHouseholdSize} or more.`;
+  }
+}
+
+function Banner({ tone, icon, title, line }: { tone: "green" | "red" | "orange"; icon: string; title: string; line: string }) {
+  const cls = { green: "bg-green-800", red: "bg-red-800", orange: "bg-orange-800" }[tone];
+  return (
+    <div role="alert" className={`${cls} rounded-lg px-5 py-4 text-white`}>
+      <p className="text-[30px] font-bold leading-tight">
+        <span aria-hidden="true">{icon} </span>
+        {title}
+      </p>
+      <p className="mt-1 text-lg font-medium">{line}</p>
+    </div>
+  );
+}
+
+function Who({ h }: { h: HouseholdSummary }) {
+  return (
+    <div className="mt-4">
+      <p className="text-2xl font-semibold">
+        <bdi>{h.headName}</bdi>
+      </p>
+      <p className="text-zinc-700 dark:text-zinc-300">
+        {h.size} {h.size === 1 ? "person" : "people"} · {h.area} · Card <span className="font-mono">{h.code}</span>
+      </p>
+    </div>
+  );
+}
+
+const bigButton = "w-full rounded-lg px-4 py-4 text-xl font-semibold disabled:opacity-60";
+
+function Result({
+  round,
+  result,
+  getPoint,
+  onRecorded,
+  onReplace,
+  onNext,
+  onSearch,
+}: {
+  round: Round;
+  result: LookupResult;
+  getPoint: () => string;
+  onRecorded: (name: string) => void;
+  onReplace: (r: LookupResult) => void;
+  onNext: () => void;
+  onSearch: () => void;
+}) {
+  const nextButtons = (
+    <div className="mt-auto grid gap-2 pt-6">
+      <button type="button" onClick={onNext} className="w-full rounded-lg bg-zinc-900 px-4 py-4 text-xl font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900">
+        Next family
+      </button>
+      <button type="button" onClick={onSearch} className="w-full rounded-lg border-2 border-zinc-900 dark:border-zinc-100 px-4 py-3 text-lg font-semibold">
+        Search
+      </button>
+    </div>
+  );
+
+  switch (result.state) {
+    case "eligible":
+      return <Eligible round={round} household={result.household} getPoint={getPoint} onRecorded={onRecorded} onReplace={onReplace} onCancel={onNext} />;
+    case "collected": {
+      const e = result.existing;
+      return (
+        <section className="flex flex-1 flex-col">
+          <Banner tone="red" icon="✕" title="Already collected" line="Do not hand over items" />
+          <Who h={result.household} />
+          <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-lg">
+            <dt className="text-zinc-600 dark:text-zinc-400">When</dt>
+            <dd className="font-medium">{formatWhen(e.at)}</dd>
+            <dt className="text-zinc-600 dark:text-zinc-400">By</dt>
+            <dd className="font-medium">{e.volunteer}</dd>
+            {e.point && (
+              <>
+                <dt className="text-zinc-600 dark:text-zinc-400">Where</dt>
+                <dd className="font-medium">{e.point}</dd>
+              </>
+            )}
+            <dt className="text-zinc-600 dark:text-zinc-400">Collected by</dt>
+            <dd className="font-medium">{e.proxy ? `${e.proxy.name} (${e.proxy.relation})` : "The household"}</dd>
+          </dl>
+          <p className="mt-4 text-zinc-700 dark:text-zinc-300">If this was a mistake, ask the coordinator. Only a coordinator can cancel a pickup.</p>
+          {nextButtons}
+        </section>
+      );
+    }
+    case "not_eligible":
+      return (
+        <section className="flex flex-1 flex-col">
+          <Banner tone="orange" icon="!" title="Not eligible for this round" line="Do not hand over items" />
+          <Who h={result.household} />
+          <p className="mt-4 text-lg">
+            <span className="text-zinc-600 dark:text-zinc-400">Reason: </span>
+            {reasonText(result, round.eligibility)}
+          </p>
+          {nextButtons}
+        </section>
+      );
+    case "merged":
+      return (
+        <section className="flex flex-1 flex-col">
+          <Banner tone="orange" icon="!" title="This card was replaced" line="Search for the household's current record" />
+          <Who h={result.household} />
+          {nextButtons}
+        </section>
+      );
+    case "inactive":
+      return (
+        <section className="flex flex-1 flex-col">
+          <Banner tone="orange" icon="!" title="Household is not active" line="Do not hand over items. Ask the coordinator." />
+          <Who h={result.household} />
+          {nextButtons}
+        </section>
+      );
+    case "not_found":
+      return (
+        <section className="flex flex-1 flex-col">
+          <Banner tone="orange" icon="!" title="Card not found" line="Search by name or phone instead" />
+          {nextButtons}
+        </section>
+      );
+    case "round_not_open":
+      return (
+        <section className="flex flex-1 flex-col">
+          <Banner tone="orange" icon="!" title="Round is not open" line="Ask the coordinator to open it" />
+          {nextButtons}
+        </section>
+      );
+    case "invalid_eligibility":
+      return (
+        <section className="flex flex-1 flex-col">
+          <Banner tone="red" icon="✕" title="Round rules can't be read" line="Do not hand over items. Ask the coordinator." />
+          {nextButtons}
+        </section>
+      );
+    case "round_not_found":
+    case "forbidden":
+      return (
+        <section className="flex flex-1 flex-col">
+          <Banner tone="orange" icon="!" title="Can't record pickups here" line="Go back to the round and try again" />
+          {nextButtons}
+        </section>
+      );
+  }
+}
+
+function Eligible({
+  round,
+  household,
+  getPoint,
+  onRecorded,
+  onReplace,
+  onCancel,
+}: {
+  round: Round;
+  household: HouseholdSummary;
+  getPoint: () => string;
+  onRecorded: (name: string) => void;
+  onReplace: (r: LookupResult) => void;
+  onCancel: () => void;
+}) {
+  const [useProxy, setUseProxy] = useState(false);
+  const [proxy, setProxy] = useState<Proxy>({ name: "", relation: "", idOrNote: "" });
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  const proxyComplete = !!(proxy.name.trim() && proxy.relation.trim() && proxy.idOrNote.trim());
+
+  const confirm = () => {
+    if (useProxy && !proxyComplete) {
+      setError("Fill in the name, relation and ID number or a note for the person collecting.");
+      return;
+    }
+    setError(null);
+    startTransition(async () => {
+      const res = await recordPickupAction({
+        roundId: round.id,
+        householdCode: household.code,
+        point: getPoint().trim() || null,
+        proxy: useProxy ? proxy : null,
+      });
+      switch (res.status) {
+        case 201:
+          return onRecorded(household.headName);
+        case 409:
+          // Someone else confirmed this family a moment ago.
+          return onReplace({ state: "collected", household, existing: { pickupId: "", ...res.existing } });
+        case 400:
+          return setError("Fill in the name, relation and ID number or a note for the person collecting.");
+        case 404:
+          return onReplace(res.error === "household_not_found" ? { state: "not_found" } : { state: "round_not_found" });
+        case 403:
+          return onReplace({ state: "forbidden" });
+        case 422:
+          if (res.error === "not_eligible") return onReplace({ state: "not_eligible", household, reason: res.reason });
+          if (res.error === "household_merged") return onReplace({ state: "merged", household });
+          if (res.error === "household_inactive") return onReplace({ state: "inactive", household });
+          if (res.error === "invalid_eligibility") return onReplace({ state: "invalid_eligibility" });
+          return onReplace({ state: "round_not_open" });
+      }
+    });
+  };
+
+  const field = "mt-1 block w-full rounded-md border border-zinc-300 dark:border-zinc-600 px-3 py-2 text-base";
+
+  return (
+    <section className="flex flex-1 flex-col">
+      <Banner tone="green" icon="✓" title="Eligible" line="Hand over the items below" />
+      <Who h={household} />
+
+      <ul className="mt-4 divide-y divide-zinc-200 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xl">
+        {round.items.map((i) => (
+          <li key={i.name} className="flex justify-between px-4 py-3">
+            <span>{i.name}</span>
+            <span className="font-bold tabular-nums">× {i.quantity}</span>
+          </li>
+        ))}
+      </ul>
+
+      <label className="mt-4 flex items-center gap-3 text-lg">
+        <input type="checkbox" checked={useProxy} onChange={(e) => setUseProxy(e.target.checked)} className="size-5" />
+        Collected by someone else?
+      </label>
+      {useProxy && (
+        <fieldset className="mt-2 grid gap-2 rounded-lg border border-zinc-200 dark:border-zinc-700 p-3">
+          <legend className="px-1 text-sm text-zinc-600 dark:text-zinc-400">Person collecting (all required)</legend>
+          <label className="text-sm text-zinc-700 dark:text-zinc-300">
+            Name
+            <input value={proxy.name} onChange={(e) => setProxy({ ...proxy, name: e.target.value })} maxLength={100} className={field} />
+          </label>
+          <label className="text-sm text-zinc-700 dark:text-zinc-300">
+            Relation to the household
+            <input value={proxy.relation} onChange={(e) => setProxy({ ...proxy, relation: e.target.value })} maxLength={50} placeholder="e.g. son, neighbour" className={field} />
+          </label>
+          <label className="text-sm text-zinc-700 dark:text-zinc-300">
+            ID number or a note
+            <input value={proxy.idOrNote} onChange={(e) => setProxy({ ...proxy, idOrNote: e.target.value })} maxLength={200} className={field} />
+          </label>
+        </fieldset>
+      )}
+
+      {error && (
+        <p role="alert" className="mt-3 font-medium text-red-800 dark:text-red-300">
+          {error}
+        </p>
+      )}
+
+      <div className="mt-auto grid gap-2 pt-6">
+        <button type="button" onClick={confirm} disabled={pending} className={`${bigButton} bg-green-800 text-white`}>
+          {pending ? "Recording…" : "✓ Confirm handed over"}
+        </button>
+        <button type="button" onClick={onCancel} disabled={pending} className="w-full rounded-lg border-2 border-zinc-900 dark:border-zinc-100 px-4 py-3 text-lg font-semibold">
+          Cancel
+        </button>
+      </div>
+    </section>
+  );
+}
