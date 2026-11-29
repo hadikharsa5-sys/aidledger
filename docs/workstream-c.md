@@ -150,9 +150,9 @@ no pickup row and no audit row.
   `404 pickup_not_found_or_already_voided` and only one audit row.
 - "Pickups recorded" on the round pages counts only pickups that are not voided. The pickup history on the round page
   shows voided ones struck through, with who cancelled them, when and why.
-- **Only while the round is Open.** A Closed round's numbers go into donor reports, so a void there gives
-  `409 round_closed` and the Void button is hidden. The round's row is locked (`FOR SHARE`) before the void, so a
-  void and a close at the same moment run one after the other.
+- **Only while the round is Open.** A closed round is final: its numbers go into donor reports, so a void there
+  gives `409 round_closed` and the Void button is hidden. There is no reopen action. The round's row is locked
+  (`FOR SHARE`) before the void, so a void and a close at the same moment run one after the other.
 
 ### The scan screen (MR-13, MR-14)
 
@@ -244,5 +244,3 @@ These are checked on the server in every function above, not only by hiding butt
 - **MR-19:** offline pickups that sync later. `Pickup.recordedAt` (when it happened) is already separate from
   `createdAt` (when the server saved it) for this.
 - **MR-20:** donor PDF export.
-- **Reopening a closed round:** corrections after closing are meant to go through reopening the round (audited).
-  Rounds can't be reopened yet (Closed is final), so that move still needs to be built.
