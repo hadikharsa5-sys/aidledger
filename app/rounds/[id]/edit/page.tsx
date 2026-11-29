@@ -6,7 +6,7 @@ import { getRound, listAreas } from "@/lib/rounds";
 import { requireActor } from "@/lib/session";
 import { updateRoundAction } from "../../actions";
 import { RoundForm } from "../../round-form";
-import { PageHeader } from "../../ui";
+import { PageHeader, RulesUnreadable } from "../../ui";
 
 // The page reads the session and the database at request time, so with
 // Cache Components it streams in behind a Suspense boundary.
@@ -35,12 +35,15 @@ async function EditRoundPageContent({ params }: { params: Promise<{ id: string }
       </main>
     );
   }
+  // Unreadable saved rules start the form empty; the warning above the form says so.
+  const rules = round.eligibility ?? {};
   // Keep the areas already chosen even if no household lives there any more.
-  const areas = [...new Set([...(await listAreas(prisma, actor)), ...(round.eligibility.areas ?? [])])].sort();
+  const areas = [...new Set([...(await listAreas(prisma, actor)), ...(rules.areas ?? [])])].sort();
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-8">
       <PageHeader title="Edit round" back={back} />
+      {round.eligibilityError && <RulesUnreadable error={round.eligibilityError} canFix={round.status === "DRAFT"} />}
       <RoundForm
         action={updateRoundAction.bind(null, id)}
         areas={areas}
@@ -51,9 +54,9 @@ async function EditRoundPageContent({ params }: { params: Promise<{ id: string }
           date: round.date.toISOString().slice(0, 10),
           location: round.location,
           items: round.items.map((i) => ({ name: i.name, quantityPerHousehold: i.quantityPerHousehold })),
-          areas: round.eligibility.areas ?? [],
-          flags: round.eligibility.flags ?? [],
-          minHouseholdSize: round.eligibility.minHouseholdSize ?? null,
+          areas: rules.areas ?? [],
+          flags: rules.flags ?? [],
+          minHouseholdSize: rules.minHouseholdSize ?? null,
         }}
       />
     </main>

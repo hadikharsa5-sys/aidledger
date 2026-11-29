@@ -1,6 +1,6 @@
 import { Prisma, type PrismaClient, type Role } from "@/generated/prisma/client";
 import { writeAudit } from "@/lib/audit";
-import { checkEligibility, type Eligibility, type IneligibleReason } from "@/lib/eligibility";
+import { checkEligibility, readRoundEligibility, type IneligibleReason } from "@/lib/eligibility";
 import { authorize } from "@/lib/permissions";
 
 // Re-exported so existing imports from "@/lib/pickups" keep working.
@@ -26,7 +26,7 @@ export type PickupResult =
   | { status: 400; error: "proxy_incomplete" }
   | { status: 403; error: "forbidden" }
   | { status: 404; error: "household_not_found" | "round_not_found" }
-  | { status: 422; error: "round_not_open" | "household_merged" | "household_inactive" }
+  | { status: 422; error: "round_not_open" | "household_merged" | "household_inactive" | "invalid_eligibility" }
   | { status: 422; error: "not_eligible"; reason: IneligibleReason };
 
 /**
@@ -68,7 +68,11 @@ export async function recordPickup(
   if (household.status === "MERGED") return { status: 422, error: "household_merged" };
   if (household.status === "INACTIVE") return { status: 422, error: "household_inactive" };
 
-  const failed = checkEligibility(round.eligibility as Eligibility, {
+  // Rules that can't be read must not mean "everyone qualifies".
+  const rules = readRoundEligibility(round.eligibility);
+  if (!rules.ok) return { status: 422, error: "invalid_eligibility" };
+
+  const failed = checkEligibility(rules.rules, {
     area: household.area,
     flags: household.vulnerabilityFlags,
     size: household._count.members,

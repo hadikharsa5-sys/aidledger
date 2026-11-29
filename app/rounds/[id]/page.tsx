@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db";
 import { can } from "@/lib/permissions";
 import { getExpectedList, getRound } from "@/lib/rounds";
 import { requireActor } from "@/lib/session";
-import { FLAG_LABEL, formatDate, PageHeader, secondaryButtonClass, StatusBadge } from "../ui";
+import { FLAG_LABEL, formatDate, PageHeader, RulesUnreadable, secondaryButtonClass, StatusBadge } from "../ui";
 import { StatusButton } from "./status-button";
 
 // The page reads the session and the database at request time, so with
@@ -40,6 +40,10 @@ async function RoundPageContent({ params }: { params: Promise<{ id: string }> })
         {canManage && round.status === "DRAFT" && <StatusButton roundId={id} to="OPEN" label="Open round" />}
         {canManage && round.status === "OPEN" && <StatusButton roundId={id} to="CLOSED" label="Close round" />}
       </PageHeader>
+
+      {round.eligibilityError && (
+        <RulesUnreadable error={round.eligibilityError} canFix={canManage && round.status === "DRAFT"} />
+      )}
 
       <dl className="mb-8 grid gap-4 rounded-md border border-zinc-200 p-4 text-sm sm:grid-cols-4">
         <div>
@@ -78,11 +82,15 @@ async function RoundPageContent({ params }: { params: Promise<{ id: string }> })
         </section>
         <section>
           <h2 className="mb-2 font-semibold">Who is eligible</h2>
-          <ul className="list-disc pl-5 text-sm">
-            <li>{rules.areas?.length ? `Areas: ${rules.areas.join(", ")}` : "Every area"}</li>
-            <li>{rules.flags?.length ? `At least one of: ${rules.flags.map((f) => FLAG_LABEL[f]).join(", ")}` : "No vulnerability requirement"}</li>
-            <li>{rules.minHouseholdSize ? `${rules.minHouseholdSize} or more people` : "Any household size"}</li>
-          </ul>
+          {rules ? (
+            <ul className="list-disc pl-5 text-sm">
+              <li>{rules.areas?.length ? `Areas: ${rules.areas.join(", ")}` : "Every area"}</li>
+              <li>{rules.flags?.length ? `At least one of: ${rules.flags.map((f) => FLAG_LABEL[f]).join(", ")}` : "No vulnerability requirement"}</li>
+              <li>{rules.minHouseholdSize ? `${rules.minHouseholdSize} or more people` : "Any household size"}</li>
+            </ul>
+          ) : (
+            <p className="text-sm font-medium text-red-800 dark:text-red-300">The saved rules can&apos;t be read (see above).</p>
+          )}
         </section>
       </div>
 
