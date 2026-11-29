@@ -1,5 +1,5 @@
 import type { PrismaClient } from "@/generated/prisma/client";
-import { checkEligibility, type Eligibility, type IneligibleReason } from "@/lib/eligibility";
+import { checkEligibility, readRoundEligibility, type Eligibility, type IneligibleReason } from "@/lib/eligibility";
 import { normalizeName, toLatinDigits } from "@/lib/normalize";
 import { authorize } from "@/lib/permissions";
 import type { Actor, Proxy } from "@/lib/pickups";
@@ -31,10 +31,11 @@ export type LookupResult =
   | { state: "inactive"; household: HouseholdSummary }
   | { state: "not_found" }
   | { state: "round_not_open" }
+  | { state: "invalid_eligibility" }
   | { state: "round_not_found" }
   | { state: "forbidden" };
 
-type Round = { id: string; status: string; eligibility: unknown };
+type Round = { id: string; status: string; eligibility: Eligibility };
 
 const householdInclude = (roundId: string) =>
   ({
@@ -90,7 +91,7 @@ function classify(round: Round, h: HouseholdRow): LookupResult {
   const household = summarise(h);
   if (h.status === "MERGED") return { state: "merged", household };
   if (h.status === "INACTIVE") return { state: "inactive", household };
-  const reason = checkEligibility(round.eligibility as Eligibility, {
+  const reason = checkEligibility(round.eligibility, {
     area: h.area,
     flags: h.vulnerabilityFlags,
     size: h._count.members,
@@ -113,7 +114,9 @@ function classify(round: Round, h: HouseholdRow): LookupResult {
   return { state: "eligible", household };
 }
 
-type OpenRound = { ok: true; round: Round } | { ok: false; error: "forbidden" | "round_not_found" | "round_not_open" };
+type OpenRound =
+  | { ok: true; round: Round }
+  | { ok: false; error: "forbidden" | "round_not_found" | "round_not_open" | "invalid_eligibility" };
 
 async function openRound(db: PrismaClient, actor: Actor, roundId: string): Promise<OpenRound> {
   if (authorize(actor, "pickup.record")) return { ok: false, error: "forbidden" };
@@ -123,7 +126,10 @@ async function openRound(db: PrismaClient, actor: Actor, roundId: string): Promi
   });
   if (!round) return { ok: false, error: "round_not_found" };
   if (round.status !== "OPEN") return { ok: false, error: "round_not_open" };
-  return { ok: true, round };
+  // Rules that can't be read must not show everyone as eligible (same as recordPickup).
+  const rules = readRoundEligibility(round.eligibility);
+  if (!rules.ok) return { ok: false, error: "invalid_eligibility" };
+  return { ok: true, round: { ...round, eligibility: rules.rules } };
 }
 
 /** Card codes are printed in capitals; people type them any way (matched case-insensitively too). */
@@ -147,7 +153,7 @@ export async function lookupByCode(db: PrismaClient, actor: Actor, roundId: stri
 export type SearchResult =
   | { status: 200; results: Extract<LookupResult, { household: HouseholdSummary }>[] }
   | { status: 400; error: "query_too_short" }
-  | { status: 403 | 404 | 422; error: "forbidden" | "round_not_found" | "round_not_open" };
+  | { status: 403 | 404 | 422; error: "forbidden" | "round_not_found" | "round_not_open" | "invalid_eligibility" };
 
 const SEARCH_LIMIT = 20;
 
@@ -160,7 +166,7 @@ const SEARCH_LIMIT = 20;
 export async function searchHouseholds(db: PrismaClient, actor: Actor, roundId: string, query: string): Promise<SearchResult> {
   const r = await openRound(db, actor, roundId);
   if (!r.ok) {
-    const map = { forbidden: 403, round_not_found: 404, round_not_open: 422 } as const;
+    const map = { forbidden: 403, round_not_found: 404, round_not_open: 422, invalid_eligibility: 422 } as const;
     return { status: map[r.error], error: r.error };
   }
   const q = query.trim();
