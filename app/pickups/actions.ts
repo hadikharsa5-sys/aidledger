@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
+import { lookupByCode, searchHouseholds, type LookupResult, type SearchResult } from "@/lib/pickup-lookup";
 import { recordPickup, voidPickup, type PickupResult, type Proxy } from "@/lib/pickups";
 import { requireActor } from "@/lib/session";
 
@@ -32,4 +33,16 @@ export async function voidPickupAction(input: { pickupId: string; roundId: strin
   const result = await voidPickup(prisma, actor, { pickupId: String(input.pickupId ?? ""), reason: String(input.reason ?? "") });
   if (result.status === 200) revalidatePath(`/rounds/${input.roundId}`);
   return result;
+}
+
+/** MR-13: what a scanned or typed card means for this round. Read-only. */
+export async function lookupCardAction(roundId: string, code: string): Promise<LookupResult> {
+  const actor = await requireActor();
+  return lookupByCode(prisma, actor, String(roundId ?? ""), String(code ?? "").slice(0, 64));
+}
+
+/** MR-13: search fallback for a lost or damaged card. Read-only. */
+export async function searchHouseholdsAction(roundId: string, query: string): Promise<SearchResult> {
+  const actor = await requireActor();
+  return searchHouseholds(prisma, actor, String(roundId ?? ""), String(query ?? "").slice(0, 100));
 }
