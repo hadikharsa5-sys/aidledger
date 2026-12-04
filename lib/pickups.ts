@@ -1,5 +1,6 @@
 import { Prisma, type PrismaClient, type Role } from "@/generated/prisma/client";
 import { writeAudit } from "@/lib/audit";
+import { resolveSurvivor } from "@/lib/survivor";
 import { checkEligibility, readRoundEligibility, type IneligibleReason } from "@/lib/eligibility";
 import { authorize } from "@/lib/permissions";
 import { shownProxy, type ShownProxy } from "@/lib/visibility";
@@ -61,11 +62,16 @@ export async function recordPickup(
   if (!round) return { status: 404, error: "round_not_found" };
   if (round.status !== "OPEN") return { status: 422, error: "round_not_open" };
 
-  const household = await db.household.findFirst({
-    where: { code: input.householdCode, organisationId: actor.organisationId },
-    include: { _count: { select: { members: true } } },
-  });
-  if (!household) return { status: 404, error: "household_not_found" };
+  const findHousehold = (where: { code: string } | { id: string }) =>
+    db.household.findFirst({
+      where: { ...where, organisationId: actor.organisationId },
+      include: { _count: { select: { members: true } } },
+    });
+  const scanned = await findHousehold({ code: input.householdCode });
+  if (!scanned) return { status: 404, error: "household_not_found" };
+  // AH-15: a merged household's old card leads to the household it was merged
+  // into, so the one-pickup-per-round rule applies to the family, not the card.
+  const household = scanned.status === "MERGED" ? ((await resolveSurvivor((id) => findHousehold({ id }), scanned)) ?? scanned) : scanned;
   if (household.status === "MERGED") return { status: 422, error: "household_merged" };
   if (household.status === "INACTIVE") return { status: 422, error: "household_inactive" };
 
@@ -84,6 +90,11 @@ export async function recordPickup(
 
   try {
     const pickup = await db.$transaction(async (tx) => {
+      // A merge locks the household row; re-check it here so a pickup can't
+      // land on a household that was merged a moment ago.
+      const [row] = await tx.$queryRaw<{ status: string }[]>`
+        SELECT "status" FROM "Household" WHERE "id" = ${household.id} FOR SHARE`;
+      if (row?.status !== "ACTIVE") return null;
       const created = await tx.pickup.create({
         data: {
           roundId: round.id,
@@ -104,6 +115,7 @@ export async function recordPickup(
       });
       return created;
     });
+    if (!pickup) return { status: 422, error: "household_merged" };
     return { status: 201, pickupId: pickup.id, householdId: household.id };
   } catch (err) {
     if (!(err instanceof Prisma.PrismaClientKnownRequestError) || err.code !== "P2002") throw err;

@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { CURRENT_CONSENT_VERSION } from "@/lib/consent";
-import { CODE_PATTERN } from "@/lib/household-code";
+import { CODE_PATTERN, generateHouseholdCode } from "@/lib/household-code";
 import {
   getHousehold,
   listKnownAreas,
@@ -193,10 +193,11 @@ describe.skipIf(!TEST_DB)("against Postgres", () => {
     it("tries another code when the first one is already taken", async () => {
       const first = await registerHousehold(db, volunteer, input());
       if (first.status !== 201) throw new Error("not created");
-      const codes = [first.code, "AL-ZZZZ22"];
-      await db.household.deleteMany({ where: { code: "AL-ZZZZ22" } });
+      let fresh = generateHouseholdCode();
+      while (await db.household.findUnique({ where: { code: fresh } })) fresh = generateHouseholdCode();
+      const codes = [first.code, fresh];
       const r = await registerHousehold(db, volunteer, input(), { makeCode: () => codes.shift()! });
-      expect(r).toMatchObject({ status: 201, code: "AL-ZZZZ22" });
+      expect(r).toMatchObject({ status: 201, code: fresh });
       expect(await countFor(first.code)).toBe(1);
     });
   });
