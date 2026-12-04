@@ -9,5 +9,5 @@ export const proxy = auth;
 
 export const config = {
   // Everything except Auth.js's own routes and static files.
-  matcher: ["/((?!api/auth|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|ico)$).*)"],
+  matcher: ["/((?!api/auth|_next/static|_next/image|favicon.ico|sw.js|manifest.webmanifest|.*\\.(?:svg|png|jpg|ico)$).*)"],
 };

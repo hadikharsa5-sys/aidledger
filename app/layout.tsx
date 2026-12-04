@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import { ServiceWorker } from "./service-worker";
 import { UserMenu } from "./user-menu";
 
 const geistSans = Geist({
@@ -30,6 +31,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <UserMenu />
         </Suspense>
         {children}
+        <ServiceWorker />
       </body>
     </html>
   );
