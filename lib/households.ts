@@ -6,6 +6,7 @@ import {
   type VulnerabilityFlag,
 } from "@/generated/prisma/client";
 import { writeAudit } from "@/lib/audit";
+import { detectDuplicates } from "@/lib/duplicates";
 import { CURRENT_CONSENT_VERSION } from "@/lib/consent";
 import { generateHouseholdCode } from "@/lib/household-code";
 import { normalizeName, normalizePhone } from "@/lib/normalize";
@@ -55,7 +56,7 @@ export type RegistrationField =
   | "consent";
 
 export type RegistrationResult =
-  | { status: 201; householdId: string; code: string }
+  | { status: 201; householdId: string; code: string; possibleDuplicates: number }
   | { status: 400; error: "invalid"; field: RegistrationField; message: string }
   | { status: 403; error: "forbidden" }
   | { status: 422; error: "consent_required" };
@@ -229,7 +230,15 @@ export async function registerHousehold(
         });
         return created;
       });
-      return { status: 201, householdId: household.id, code: household.code };
+      // AH-12: look for duplicates once the household is saved. A failure here
+      // must not undo the registration; the next scan will pick the pair up.
+      let possibleDuplicates = 0;
+      try {
+        possibleDuplicates = (await detectDuplicates(db, household.id)).length;
+      } catch (err) {
+        console.error("duplicate detection failed for", household.id, err);
+      }
+      return { status: 201, householdId: household.id, code: household.code, possibleDuplicates };
     } catch (err) {
       if (attempt < 5 && isCodeCollision(err)) continue;
       throw err;
