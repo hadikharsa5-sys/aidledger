@@ -6,6 +6,7 @@ import { can } from "@/lib/permissions";
 import { getRound } from "@/lib/rounds";
 import { requireActor } from "@/lib/session";
 import { PickupStation } from "./pickup-station";
+import { ForgetSavedRound } from "./saved-round";
 
 // Distribution day screen (MR-13, MR-14): scan a card or search, see the
 // result, confirm the hand-over. The page reads the session and the database at
@@ -34,6 +35,7 @@ async function ScanPageContent({ params }: { params: Promise<{ id: string }> }) 
           <p className="text-2xl font-bold">! Round is not open</p>
           <p className="mt-1 text-lg">Ask the coordinator to open it.</p>
         </div>
+        <ForgetSavedRound roundId={id} />
       </main>
     );
   }
