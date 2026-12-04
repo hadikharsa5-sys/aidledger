@@ -9,8 +9,9 @@ import { writeAudit } from "@/lib/audit";
 import { CURRENT_CONSENT_VERSION } from "@/lib/consent";
 import { generateHouseholdCode } from "@/lib/household-code";
 import { normalizeName, normalizePhone } from "@/lib/normalize";
-import { authorize, can } from "@/lib/permissions";
+import { authorize } from "@/lib/permissions";
 import type { Actor } from "@/lib/pickups";
+import { hideRestrictedFields } from "@/lib/visibility";
 
 export const SEX_VALUES = ["MALE", "FEMALE"] as const satisfies readonly Sex[];
 export const AGE_BAND_VALUES = ["AGE_0_4", "AGE_5_17", "AGE_18_39", "AGE_40_59", "AGE_60_PLUS"] as const satisfies readonly AgeBand[];
@@ -238,7 +239,8 @@ export async function registerHousehold(
 
 /**
  * One household for the household page, with only the fields this role may
- * see: volunteers get name, area and code, not contact details or flags (HK-16).
+ * see: volunteers get name, area, code and size, not contact details or flags
+ * (HK-16, lib/visibility.ts).
  * Another organisation's household is "not found".
  */
 export async function getHousehold(db: PrismaClient, actor: Actor, householdId: string) {
@@ -254,15 +256,13 @@ export async function getHousehold(db: PrismaClient, actor: Actor, householdId: 
   });
   if (!h) return null;
 
-  const showContact = can(actor.role, "household.viewContact");
-  const showFlags = can(actor.role, "household.viewFlags");
   const order = (relation: string) => {
     const i = (["head", "spouse", "parent", "sibling", "child"] as string[]).indexOf(relation);
     return i === -1 ? 99 : i;
   };
   const members = [...h.members].sort((a, b) => order(a.relation) - order(b.relation));
 
-  return {
+  return hideRestrictedFields(actor.role, {
     id: h.id,
     code: h.code,
     status: h.status,
@@ -275,22 +275,20 @@ export async function getHousehold(db: PrismaClient, actor: Actor, householdId: 
     registeredById: h.registeredById,
     registeredBy: h.registeredBy.name,
     size: h.members.length,
-    members: showContact
-      ? members.map((m) => ({
-          name: m.name,
-          relation: m.relation,
-          sex: m.sex,
-          ageBand: m.ageBand,
-        }))
-      : null,
-    phone: showContact ? h.phone : null,
-    address: showContact ? h.address : null,
-    notes: showContact ? h.notes : null,
-    flags: showFlags ? h.vulnerabilityFlags : null,
+    members: members.map((m) => ({
+      name: m.name,
+      relation: m.relation,
+      sex: m.sex,
+      ageBand: m.ageBand,
+    })),
+    phone: h.phone,
+    address: h.address,
+    notes: h.notes,
+    flags: h.vulnerabilityFlags,
     consent: h.consents[0]
       ? { textVersion: h.consents[0].textVersion, givenAt: h.consents[0].givenAt, recordedBy: h.consents[0].recordedBy.name, withdrawnAt: h.consents[0].withdrawnAt }
       : null,
-  };
+  });
 }
 
 export type HouseholdView = NonNullable<Awaited<ReturnType<typeof getHousehold>>>;

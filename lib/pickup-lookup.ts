@@ -2,7 +2,8 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { checkEligibility, readRoundEligibility, type Eligibility, type IneligibleReason } from "@/lib/eligibility";
 import { normalizeName, toLatinDigits } from "@/lib/normalize";
 import { authorize } from "@/lib/permissions";
-import type { Actor, Proxy } from "@/lib/pickups";
+import type { Actor } from "@/lib/pickups";
+import { shownProxy, type ShownProxy } from "@/lib/visibility";
 
 // What the volunteer sees after a scan or a search (MR-13, MR-14).
 // This only READS. Recording still goes through recordPickup, which is the one
@@ -26,7 +27,7 @@ export type LookupResult =
   | {
       state: "collected";
       household: HouseholdSummary;
-      existing: { pickupId: string; at: Date; volunteer: string; point: string | null; proxy: Proxy | null };
+      existing: { pickupId: string; at: Date; volunteer: string; point: string | null; proxy: ShownProxy | null };
     }
   | { state: "not_eligible"; household: HouseholdSummary; reason: IneligibleReason }
   | { state: "merged"; household: HouseholdSummary }
@@ -38,6 +39,7 @@ export type LookupResult =
   | { state: "forbidden" };
 
 type Round = { id: string; status: string; eligibility: Eligibility };
+type Role = Actor["role"];
 
 const householdInclude = (roundId: string) =>
   ({
@@ -80,7 +82,7 @@ function summarise(h: HouseholdRow): HouseholdSummary {
 }
 
 /** Same order of checks as recordPickup, so the screen and the server agree. */
-function classify(round: Round, h: HouseholdRow): LookupResult {
+function classify(role: Role, round: Round, h: HouseholdRow): LookupResult {
   const household = summarise(h);
   if (h.status === "MERGED") return { state: "merged", household };
   if (h.status === "INACTIVE") return { state: "inactive", household };
@@ -100,7 +102,7 @@ function classify(round: Round, h: HouseholdRow): LookupResult {
         at: p.recordedAt,
         volunteer: p.volunteer.name,
         point: p.point,
-        proxy: p.proxyName ? { name: p.proxyName, relation: p.proxyRelation ?? "", idOrNote: p.proxyIdOrNote ?? "" } : null,
+        proxy: shownProxy(role, p),
       },
     };
   }
@@ -140,7 +142,7 @@ export async function lookupByCode(db: PrismaClient, actor: Actor, roundId: stri
     where: { code: { equals: clean, mode: "insensitive" }, organisationId: actor.organisationId },
     include: householdInclude(roundId),
   });
-  return h ? classify(r.round, h) : { state: "not_found" };
+  return h ? classify(actor.role, r.round, h) : { state: "not_found" };
 }
 
 export type SearchResult =
@@ -219,6 +221,6 @@ export async function searchHouseholds(db: PrismaClient, actor: Actor, roundId: 
   const results = order
     .map((id) => byId.get(id))
     .filter((h): h is NonNullable<typeof h> => !!h)
-    .map((h) => classify(r.round, h) as Extract<LookupResult, { household: HouseholdSummary }>);
+    .map((h) => classify(actor.role, r.round, h) as Extract<LookupResult, { household: HouseholdSummary }>);
   return { status: 200, results };
 }
