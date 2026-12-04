@@ -2,6 +2,7 @@ import { Prisma, type PrismaClient, type Role } from "@/generated/prisma/client"
 import { writeAudit } from "@/lib/audit";
 import { checkEligibility, readRoundEligibility, type IneligibleReason } from "@/lib/eligibility";
 import { authorize } from "@/lib/permissions";
+import { shownProxy, type ShownProxy } from "@/lib/visibility";
 
 // Re-exported so existing imports from "@/lib/pickups" keep working.
 export { checkEligibility, type Eligibility } from "@/lib/eligibility";
@@ -21,7 +22,7 @@ export type PickupResult =
   | {
       status: 409;
       error: "already_collected";
-      existing: { at: Date; volunteer: string; point: string | null; proxy: Proxy | null };
+      existing: { at: Date; volunteer: string; point: string | null; proxy: ShownProxy | null };
     }
   | { status: 400; error: "proxy_incomplete" }
   | { status: 403; error: "forbidden" }
@@ -119,9 +120,7 @@ export async function recordPickup(
         at: existing.recordedAt,
         volunteer: existing.volunteer.name,
         point: existing.point,
-        proxy: existing.proxyName
-          ? { name: existing.proxyName, relation: existing.proxyRelation ?? "", idOrNote: existing.proxyIdOrNote ?? "" }
-          : null,
+        proxy: shownProxy(actor.role, existing),
       },
     };
   }
@@ -141,7 +140,7 @@ export type PickupRow = {
   household: { code: string; headName: string };
   volunteer: string;
   point: string | null;
-  proxy: Proxy | null;
+  proxy: ShownProxy | null;
   voided: { at: Date; by: string; reason: string } | null;
 };
 
@@ -183,7 +182,7 @@ export async function listPickups(
       household: p.household,
       volunteer: p.volunteer.name,
       point: p.point,
-      proxy: p.proxyName ? { name: p.proxyName, relation: p.proxyRelation ?? "", idOrNote: p.proxyIdOrNote ?? "" } : null,
+      proxy: shownProxy(actor.role, p),
       voided: p.voidedAt ? { at: p.voidedAt, by: p.voidedBy?.name ?? "", reason: p.voidReason ?? "" } : null,
     })),
   };

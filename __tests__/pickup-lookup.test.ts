@@ -79,14 +79,14 @@ describe.skipIf(!TEST_DB)("pickup lookup and search (MR-13, MR-14)", () => {
       expect((await lookupByCode(db, volunteer, roundId, `  ${h.code.toLowerCase()} `)).state).toBe("eligible");
     });
 
-    it("shows who, when and where after a pickup, with the proxy", async () => {
+    it("shows who, when and where after a pickup, with the proxy but not their ID (HK-16)", async () => {
       const h = await household();
       const proxy = { name: "Samir", relation: "neighbour", idOrNote: "ID 1234" };
       await recordPickup(db, volunteer, { roundId, householdCode: h.code, point: "Table 2", proxy });
       const res = await lookupByCode(db, volunteer, roundId, h.code);
       expect(res.state).toBe("collected");
       if (res.state !== "collected") return;
-      expect(res.existing).toMatchObject({ volunteer: "Rami", point: "Table 2", proxy });
+      expect(res.existing).toMatchObject({ volunteer: "Rami", point: "Table 2", proxy: { ...proxy, idOrNote: null } });
     });
 
     it("gives the exact rule that fails", async () => {

@@ -154,7 +154,9 @@ describe.skipIf(!TEST_DB)("against Postgres", () => {
       const proxy = { name: "Rana Haddad", relation: "Neighbour", idOrNote: "ID 1234 shown" };
       expect((await recordPickup(db, volunteer, { roundId: r.id, householdCode: hh.code, proxy })).status).toBe(201);
       const again = await recordPickup(db, volunteer, { roundId: r.id, householdCode: hh.code });
-      expect(again.status === 409 && again.existing.proxy).toEqual(proxy);
+      expect(again.status === 409 && again.existing.proxy).toEqual({ ...proxy, idOrNote: null });
+      const asCoordinator = await recordPickup(db, coordinator, { roundId: r.id, householdCode: hh.code });
+      expect(asCoordinator.status === 409 && asCoordinator.existing.proxy).toEqual(proxy);
     });
   });
 
