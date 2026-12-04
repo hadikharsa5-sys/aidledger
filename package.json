@@ -43,6 +43,7 @@
     "dotenv": "^17.4.2",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "fake-indexeddb": "^6.2.9",
     "jsdom": "^31.0.1",
     "prisma": "^7.10.1",
     "tailwindcss": "4.3.3",

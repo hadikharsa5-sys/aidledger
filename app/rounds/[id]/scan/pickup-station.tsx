@@ -5,10 +5,13 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import type QrScannerType from "qr-scanner";
 import { lookupCardAction, recordPickupAction, searchHouseholdsAction } from "@/app/pickups/actions";
 import type { Eligibility } from "@/lib/eligibility";
-import type { HouseholdSummary, LookupResult } from "@/lib/pickup-lookup";
-import type { Proxy } from "@/lib/pickups";
+import { lookupSaved, markCollected, searchSaved } from "@/lib/offline-cache";
+import type { OfflineRound } from "@/lib/offline-round";
+import type { HouseholdSummary, LookupResult, SearchResult } from "@/lib/pickup-lookup";
+import type { PickupResult, Proxy } from "@/lib/pickups";
 import { FLAG_LABEL } from "../../ui";
 import { VoidButton } from "../void-button";
+import { useSavedRound } from "./saved-round";
 
 // MR-13 (scan with search fallback) and MR-14 (result screens, proxy pickup),
 // following the MR-08 designs in docs/design/pickup-screens.html.
@@ -27,6 +30,7 @@ export function PickupStation({ round, initialCollected, canVoid }: { round: Rou
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const last = useRef<{ code: string; at: number }>({ code: "", at: 0 });
+  const { saved, online, reload } = useSavedRound(round.id);
 
   // The table / point is set once per volunteer and remembered on this phone.
   // Kept in a ref (the input is uncontrolled) so restoring it doesn't re-render.
@@ -52,12 +56,19 @@ export function PickupStation({ round, initialCollected, canVoid }: { round: Rou
   const lookup = useCallback(
     (code: string) => {
       startTransition(async () => {
-        const result = await lookupCardAction(round.id, code);
+        let result: LookupResult;
+        try {
+          result = await lookupCardAction(round.id, code);
+        } catch (err) {
+          // No signal: check the card against the list kept on this phone.
+          if (!saved) throw err;
+          result = lookupSaved(saved, code);
+        }
         setNotice(null);
         setView({ kind: "result", result });
       });
     },
-    [round.id]
+    [round.id, saved]
   );
 
   const onScan = useCallback(
@@ -92,6 +103,8 @@ export function PickupStation({ round, initialCollected, canVoid }: { round: Rou
         </p>
       </header>
 
+      <SavedStatus saved={saved} online={online} />
+
       {/* Kept mounted (only hidden) so the camera doesn't restart for every family. */}
       <section hidden={view.kind !== "scan"} aria-label="Scan a card">
         <Camera paused={view.kind !== "scan" || pending} onCode={onScan} />
@@ -121,6 +134,7 @@ export function PickupStation({ round, initialCollected, canVoid }: { round: Rou
       {view.kind === "search" && (
         <Search
           roundId={round.id}
+          saved={saved}
           onPick={(h) => lookup(h.code)}
           onBack={nextFamily}
           busy={pending}
@@ -133,6 +147,7 @@ export function PickupStation({ round, initialCollected, canVoid }: { round: Rou
           result={view.result}
           getPoint={getPoint}
           onRecorded={(name) => {
+            reload();
             setCollected((n) => n + 1);
             setNotice(`Recorded for ${name}`);
             nextFamily();
@@ -149,6 +164,30 @@ export function PickupStation({ round, initialCollected, canVoid }: { round: Rou
         />
       )}
     </main>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Working without signal (HK-23)
+
+function SavedStatus({ saved, online }: { saved: OfflineRound | null; online: boolean }) {
+  if (online) {
+    if (!saved) return null;
+    return (
+      <p className="mb-3 text-sm text-zinc-600 dark:text-zinc-400">
+        Ready for no signal: {saved.households.length} families saved {formatWhen(new Date(saved.savedAt))}
+      </p>
+    );
+  }
+  return (
+    <div role="status" className="mb-3 rounded-md border-2 border-orange-800 bg-orange-50 px-4 py-3 text-orange-950">
+      <p className="font-semibold">No signal</p>
+      <p className="text-sm">
+        {saved
+          ? `Cards are checked against the list saved ${formatWhen(new Date(saved.savedAt))}. Pickups can't be recorded until the signal is back.`
+          : "This round's list isn't saved on this phone, so cards can't be checked until the signal is back."}
+      </p>
+    </div>
   );
 }
 
@@ -276,7 +315,19 @@ const ROW_BADGE: Record<Row["state"], { label: string; cls: string }> = {
   inactive: { label: "Inactive", cls: "bg-zinc-700 text-white" },
 };
 
-function Search({ roundId, onPick, onBack, busy }: { roundId: string; onPick: (h: HouseholdSummary) => void; onBack: () => void; busy: boolean }) {
+function Search({
+  roundId,
+  saved,
+  onPick,
+  onBack,
+  busy,
+}: {
+  roundId: string;
+  saved: OfflineRound | null;
+  onPick: (h: HouseholdSummary) => void;
+  onBack: () => void;
+  busy: boolean;
+}) {
   const [query, setQuery] = useState("");
   const [rows, setRows] = useState<Row[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -287,7 +338,12 @@ function Search({ roundId, onPick, onBack, busy }: { roundId: string; onPick: (h
     if (q.length < 2) return;
     const mine = ++seq.current;
     const t = setTimeout(async () => {
-      const res = await searchHouseholdsAction(roundId, q);
+      let res: SearchResult | { status: 503; error: "offline" };
+      try {
+        res = await searchHouseholdsAction(roundId, q);
+      } catch {
+        res = saved ? { status: 200, results: searchSaved(saved, q) } : { status: 503, error: "offline" };
+      }
       if (mine !== seq.current) return; // a newer search is already on its way
       if (res.status === 200) {
         setRows(res.results);
@@ -295,7 +351,9 @@ function Search({ roundId, onPick, onBack, busy }: { roundId: string; onPick: (h
       } else {
         setRows(null);
         setError(
-          res.error === "round_not_open"
+          res.error === "offline"
+            ? "No signal, and this round's list isn't saved on this phone. Try again when the signal is back."
+            : res.error === "round_not_open"
             ? "The round is not open any more."
             : res.error === "invalid_eligibility"
               ? "This round's rules can't be read. Ask the coordinator."
@@ -304,7 +362,7 @@ function Search({ roundId, onPick, onBack, busy }: { roundId: string; onPick: (h
       }
     }, 250);
     return () => clearTimeout(t);
-  }, [query, roundId]);
+  }, [query, roundId, saved]);
 
   const short = query.trim().length < 2;
 
@@ -562,14 +620,16 @@ function Eligible({
     }
     setError(null);
     startTransition(async () => {
-      const res = await recordPickupAction({
-        roundId: round.id,
-        householdCode: household.code,
-        point: getPoint().trim() || null,
-        proxy: useProxy ? proxy : null,
-      });
+      const point = getPoint().trim() || null;
+      let res: PickupResult;
+      try {
+        res = await recordPickupAction({ roundId: round.id, householdCode: household.code, point, proxy: useProxy ? proxy : null });
+      } catch {
+        return setError("No signal: the pickup was not saved. Try again when the signal is back.");
+      }
       switch (res.status) {
         case 201:
+          await markCollected(round.id, household.code, { point, proxy: useProxy ? proxy : null }).catch(() => {});
           return onRecorded(household.headName);
         case 409:
           // Someone else confirmed this family a moment ago: show their pickup.

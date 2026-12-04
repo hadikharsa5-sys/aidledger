@@ -1,10 +1,17 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
+import { clearOfflineData } from "@/lib/offline-cache";
 import { login } from "./actions";
 
 export function LoginForm({ callbackUrl }: { callbackUrl: string }) {
   const [state, action, pending] = useActionState(login, undefined);
+
+  // Phones are shared: whatever the last user kept for offline use goes when
+  // the login page shows, after a logout or an idle timeout.
+  useEffect(() => {
+    clearOfflineData().catch(() => {});
+  }, []);
 
   return (
     <form action={action} className="flex flex-col gap-4">
