@@ -19,7 +19,7 @@ import { useSavedRound } from "./saved-round";
 // slow on old phones (MR-09). Scans are ignored while a result is on screen.
 
 type Round = { id: string; name: string; items: { name: string; quantity: number }[]; eligibility: Eligibility };
-type View = { kind: "scan" } | { kind: "search" } | { kind: "result"; result: LookupResult };
+type View = { kind: "scan" } | { kind: "search" } | { kind: "result"; result: LookupResult; fromSaved?: boolean };
 
 const POINT_KEY = "aidledger.pickupPoint";
 const SAME_CODE_COOLDOWN_MS = 3000;
@@ -57,15 +57,17 @@ export function PickupStation({ round, initialCollected, canVoid }: { round: Rou
     (code: string) => {
       startTransition(async () => {
         let result: LookupResult;
+        let fromSaved = false;
         try {
           result = await lookupCardAction(round.id, code);
         } catch (err) {
           // No signal: check the card against the list kept on this phone.
           if (!saved) throw err;
           result = lookupSaved(saved, code);
+          fromSaved = true;
         }
         setNotice(null);
-        setView({ kind: "result", result });
+        setView({ kind: "result", result, fromSaved });
       });
     },
     [round.id, saved]
@@ -145,6 +147,7 @@ export function PickupStation({ round, initialCollected, canVoid }: { round: Rou
         <Result
           round={round}
           result={view.result}
+          fromSaved={view.fromSaved ?? false}
           getPoint={getPoint}
           onRecorded={(name) => {
             reload();
@@ -331,6 +334,7 @@ function Search({
   const [query, setQuery] = useState("");
   const [rows, setRows] = useState<Row[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [fromSaved, setFromSaved] = useState(false);
   const seq = useRef(0);
 
   useEffect(() => {
@@ -339,12 +343,15 @@ function Search({
     const mine = ++seq.current;
     const t = setTimeout(async () => {
       let res: SearchResult | { status: 503; error: "offline" };
+      let offline = false;
       try {
         res = await searchHouseholdsAction(roundId, q);
       } catch {
+        offline = true;
         res = saved ? { status: 200, results: searchSaved(saved, q) } : { status: 503, error: "offline" };
       }
       if (mine !== seq.current) return; // a newer search is already on its way
+      setFromSaved(offline);
       if (res.status === 200) {
         setRows(res.results);
         setError(null);
@@ -387,7 +394,13 @@ function Search({
       <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">Arabic and Latin spellings both work. A phone number finds the family but is never shown.</p>
 
       {error && <p className="mt-4 text-red-800 dark:text-red-300">{error}</p>}
-      {!short && rows && rows.length === 0 && <p className="mt-4 text-zinc-700 dark:text-zinc-300">No household found. Check the spelling or try the phone number.</p>}
+      {!short && rows && rows.length === 0 && (
+        <p className="mt-4 text-zinc-700 dark:text-zinc-300">
+          {fromSaved
+            ? "No household found on the saved list. Phone numbers aren't saved on the phone, so search by name or card code."
+            : "No household found. Check the spelling or try the phone number."}
+        </p>
+      )}
       {!short && rows && rows.length > 0 && (
         <ul className="mt-4 divide-y divide-zinc-200 rounded-lg border border-zinc-200 dark:border-zinc-700">
           {rows.map((r) => (
@@ -464,6 +477,7 @@ const bigButton = "w-full rounded-lg px-4 py-4 text-xl font-semibold disabled:op
 function Result({
   round,
   result,
+  fromSaved,
   getPoint,
   onRecorded,
   onReplace,
@@ -475,6 +489,7 @@ function Result({
 }: {
   round: Round;
   result: LookupResult;
+  fromSaved: boolean;
   getPoint: () => string;
   onRecorded: (name: string) => void;
   onReplace: (r: LookupResult) => void;
@@ -560,7 +575,11 @@ function Result({
     case "not_found":
       return (
         <section className="flex flex-1 flex-col">
-          <Banner tone="orange" icon="!" title="Card not found" line="Search by name or phone instead" />
+          {fromSaved ? (
+            <Banner tone="orange" icon="!" title="Not on the saved list" line="Not eligible for this round, or not registered. Check again when the signal is back." />
+          ) : (
+            <Banner tone="orange" icon="!" title="Card not found" line="Search by name or phone instead" />
+          )}
           {nextButtons}
         </section>
       );
