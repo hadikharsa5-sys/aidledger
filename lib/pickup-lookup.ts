@@ -2,6 +2,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { checkEligibility, readRoundEligibility, type Eligibility, type IneligibleReason } from "@/lib/eligibility";
 import { normalizeName, toLatinDigits } from "@/lib/normalize";
 import { authorize } from "@/lib/permissions";
+import { resolveSurvivor } from "@/lib/survivor";
 import type { Actor } from "@/lib/pickups";
 import { shownProxy, type ShownProxy } from "@/lib/visibility";
 
@@ -142,7 +143,16 @@ export async function lookupByCode(db: PrismaClient, actor: Actor, roundId: stri
     where: { code: { equals: clean, mode: "insensitive" }, organisationId: actor.organisationId },
     include: householdInclude(roundId),
   });
-  return h ? classify(actor.role, r.round, h) : { state: "not_found" };
+  if (!h) return { state: "not_found" };
+  // AH-15: an old card of a merged household shows the household it was merged into.
+  const survivor =
+    h.status === "MERGED"
+      ? await resolveSurvivor(
+          (id) => db.household.findFirst({ where: { id, organisationId: actor.organisationId }, include: householdInclude(roundId) }),
+          h
+        )
+      : null;
+  return classify(actor.role, r.round, survivor ?? h);
 }
 
 export type SearchResult =
