@@ -11,7 +11,7 @@ const KEPT_PAGES = [/^\/rounds\/[^/]+\/scan$/];
 const OFFLINE_HTML = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>No signal · AidLedger</title>
 <body style="font-family:system-ui,sans-serif;max-width:28rem;margin:3rem auto;padding:0 1rem">
 <h1>No signal</h1><p>This page needs a connection. The pickup screen of a round you opened today still works: go back to it, or try again when the signal is back.</p>
-<p><a href="javascript:history.back()">Go back</a></p></body></html>`;
+</body></html>`;
 
 const isKept = (url) => KEPT_PAGES.some((re) => re.test(url.pathname));
 const isStatic = (url) => url.pathname.startsWith("/_next/static/");
