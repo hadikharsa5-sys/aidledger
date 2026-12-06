@@ -1,5 +1,5 @@
 // Duplicate detection over existing data (AH-12).
-// Run with: npx tsx scripts/detect-duplicates.ts
+// Run with: npm run db:detect
 //
 // New registrations are checked when they are saved; this script checks the
 // households that are already in the database, e.g. after `npm run db:seed`.
