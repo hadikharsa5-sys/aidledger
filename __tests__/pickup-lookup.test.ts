@@ -102,6 +102,11 @@ describe.skipIf(!TEST_DB)("pickup lookup and search (MR-13, MR-14)", () => {
       expect((await lookupByCode(db, volunteer, roundId, "AL-NOPE-0000")).state).toBe("not_found");
     });
 
+    it("treats anything that can't be a card code as unknown (KAN-61)", async () => {
+      expect((await lookupByCode(db, volunteer, roundId, "A".repeat(5000))).state).toBe("not_found");
+      expect((await lookupByCode(db, volunteer, roundId, 42 as never)).state).toBe("not_found");
+    });
+
     it("never shows another organisation's household or round", async () => {
       const otherOrg = (await makeOrganisation(db)).id;
       const otherUser = await makeUser(db, otherOrg, "COORDINATOR");
@@ -185,6 +190,11 @@ describe.skipIf(!TEST_DB)("pickup lookup and search (MR-13, MR-14)", () => {
 
     it("asks for at least 2 characters", async () => {
       expect(await searchHouseholds(db, volunteer, roundId, "a")).toEqual({ status: 400, error: "query_too_short" });
+    });
+
+    it("copes with very long or non-text searches (KAN-61)", async () => {
+      expect((await searchHouseholds(db, volunteer, roundId, "x".repeat(10000))).status).toBe(200);
+      expect(await searchHouseholds(db, volunteer, roundId, null as never)).toEqual({ status: 400, error: "query_too_short" });
     });
 
     it("answers in under 1 second on the 500 seeded households", async () => {

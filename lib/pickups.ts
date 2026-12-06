@@ -101,7 +101,7 @@ export async function recordPickup(
           householdId: household.id,
           volunteerId: actor.userId,
           itemsGiven,
-          point: input.point?.trim() || null,
+          point: text(input.point, 40),
           proxyName: proxy?.name ?? null,
           proxyRelation: proxy?.relation ?? null,
           proxyIdOrNote: proxy?.idOrNote ?? null,
@@ -111,7 +111,9 @@ export async function recordPickup(
         action: "PICKUP_RECORDED",
         entity: "Pickup",
         entityId: created.id,
-        after: { roundId: round.id, householdId: household.id, itemsGiven, proxy },
+        // Whether a proxy collected, not who: their name and ID stay on the
+        // pickup, which follows the visibility rules; audit rows are kept forever (KAN-61).
+        after: { roundId: round.id, householdId: household.id, itemsGiven, proxy: !!proxy },
       });
       return created;
     });
@@ -138,11 +140,16 @@ export async function recordPickup(
   }
 }
 
+/** Trimmed text cut to the same length the form allows, or null. Anything that isn't a string is null (KAN-61). */
+function text(v: unknown, max: number): string | null {
+  return typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null;
+}
+
 /** MR-14: a proxy needs a name, a relation, and an ID number or a note. */
 function normaliseProxy(p: Proxy): Proxy | null {
-  const name = p.name?.trim();
-  const relation = p.relation?.trim();
-  const idOrNote = p.idOrNote?.trim();
+  const name = text(p.name, 100);
+  const relation = text(p.relation, 50);
+  const idOrNote = text(p.idOrNote, 200);
   return name && relation && idOrNote ? { name, relation, idOrNote } : null;
 }
 
@@ -218,7 +225,7 @@ export async function voidPickup(
 ): Promise<{ status: 200 } | { status: 400 | 403 | 404; error: string } | { status: 409; error: "round_closed" }> {
   const denied = authorize(actor, "pickup.void");
   if (denied) return denied;
-  const reason = input.reason?.trim();
+  const reason = text(input.reason, 500);
   if (!reason) return { status: 400, error: "reason_required" };
 
   return db.$transaction(async (tx) => {

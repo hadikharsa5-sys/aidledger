@@ -105,6 +105,13 @@ describe.skipIf(!TEST_DB)("rounds against Postgres", () => {
       expect((await createRound(db, coordinator, form({ items: [{ name: "Rice", quantityPerHousehold: 0 }] }))).status).toBe(400);
       expect((await createRound(db, coordinator, form({ eligibility: { flags: ["RICH"] } }))).status).toBe(400);
     });
+
+    it("limits the areas a round can list (KAN-61)", async () => {
+      const many = Array.from({ length: 51 }, (_, i) => `Area ${i}`);
+      expect((await createRound(db, coordinator, form({ eligibility: { areas: many } }))).status).toBe(400);
+      expect((await createRound(db, coordinator, form({ eligibility: { areas: ["A".repeat(81)] } }))).status).toBe(400);
+      expect((await createRound(db, coordinator, form({ eligibility: { areas: many.slice(0, 50) } }))).status).toBe(201);
+    });
   });
 
   describe("changeRoundStatus (MR-10)", () => {

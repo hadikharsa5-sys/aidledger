@@ -80,6 +80,10 @@ function validate(input: Partial<RoundInput>, partial: boolean): { ok: true; val
   if (input.eligibility !== undefined) {
     const parsed = parseEligibility(input.eligibility);
     if (!parsed.ok) return { ok: false, error: parsed.error };
+    const areas = parsed.rules.areas ?? [];
+    if (areas.length > 50 || areas.some((a) => a.length > 80)) {
+      return { ok: false, error: "choose up to 50 areas (each up to 80 characters)" };
+    }
     value.eligibility = parsed.rules;
   }
   return { ok: true, value };

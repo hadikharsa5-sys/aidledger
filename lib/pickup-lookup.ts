@@ -137,6 +137,8 @@ export function normaliseCode(code: string): string {
 export async function lookupByCode(db: PrismaClient, actor: Actor, roundId: string, code: string): Promise<LookupResult> {
   const r = await openRound(db, actor, roundId);
   if (!r.ok) return { state: r.error };
+  // Card codes are short; anything else isn't one (KAN-61).
+  if (typeof code !== "string" || code.length > 64) return { state: "not_found" };
   const clean = normaliseCode(code);
   if (!clean) return { state: "not_found" };
   const h = await db.household.findFirst({
@@ -174,7 +176,8 @@ export async function searchHouseholds(db: PrismaClient, actor: Actor, roundId: 
     const map = { forbidden: 403, round_not_found: 404, round_not_open: 422, invalid_eligibility: 422 } as const;
     return { status: map[r.error], error: r.error };
   }
-  const q = query.trim();
+  // Long enough for any name, phone or code; longer input is cut (KAN-61).
+  const q = typeof query === "string" ? query.trim().slice(0, 100) : "";
   if (q.length < 2) return { status: 400, error: "query_too_short" };
 
   const ids = new Set<string>();
