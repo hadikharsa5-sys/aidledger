@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { enqueuePickup, getDeviceId, listQueue, syncQueue, type QueueEntry } from "@/lib/pickup-queue";
+import { dropQueueIfEmpty, enqueuePickup, getDeviceId, listQueue, syncQueue, type QueueEntry } from "@/lib/pickup-queue";
 import type { SyncResult } from "@/lib/pickup-sync";
 
 // MR-19: the phone's queue of pickups confirmed with no signal.
@@ -95,6 +95,39 @@ describe("offline pickup queue", () => {
     expect(await syncQueue("u1", send)).toEqual({ sent: 0, conflicts: [], failed: 0, offline: false });
     expect(send).not.toHaveBeenCalled();
     expect(await listQueue("u2")).toHaveLength(1);
+  });
+
+  it("never loses a pickup saved while the empty queue is being deleted", async () => {
+    const emptyQueue = () =>
+      new Promise<void>((r) => {
+        const req = indexedDB.open("aidledger-pickup-queue", 1);
+        req.onupgradeneeded = () => req.result.createObjectStore("pickups", { keyPath: "clientId" });
+        req.onsuccess = () => (req.result.close(), r());
+      });
+    const lost: number[] = [];
+    // Start the save at each point while the empty queue is being checked and deleted.
+    for (let ticks = 0; ticks < 40; ticks++) {
+      await emptyQueue();
+      const drop = dropQueueIfEmpty();
+      for (let i = 0; i < ticks; i++) await Promise.resolve();
+      const id = `client-race-${ticks}`;
+      await Promise.all([drop, enqueuePickup(entry(1, { clientId: id }))]);
+      await new Promise((r) => setTimeout(r, 0));
+      if (!(await listQueue("u1")).some((e) => e.clientId === id)) lost.push(ticks);
+      await new Promise<void>((r) => {
+        const req = indexedDB.deleteDatabase("aidledger-pickup-queue");
+        req.onsuccess = req.onerror = () => r();
+      });
+    }
+    expect(lost).toEqual([]);
+  }, 60_000);
+
+  it("deletes the empty queue only when nothing was saved meanwhile", async () => {
+    await enqueuePickup(entry(1));
+    const drop = dropQueueIfEmpty();
+    await enqueuePickup(entry(2));
+    await drop;
+    expect((await listQueue("u1")).map((e) => e.clientId)).toEqual(["client-0001", "client-0002"]);
   });
 
   it("gives the phone one id that stays the same", () => {

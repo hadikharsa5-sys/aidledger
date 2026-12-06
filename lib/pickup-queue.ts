@@ -46,6 +46,22 @@ async function withStore<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore
   }
 }
 
+// Saving a pickup and deleting the empty database must never overlap: a save
+// that starts while the delete is pending is wiped with it. One lock covers
+// both, across tabs (Web Locks), or within this tab where that's missing.
+const LOCK = "aidledger-pickup-queue";
+let localLock: Promise<unknown> = Promise.resolve();
+
+function withQueueLock<T>(fn: () => Promise<T>): Promise<T> {
+  if (typeof navigator !== "undefined" && "locks" in navigator && navigator.locks) {
+    // request() resolves with what fn resolves with.
+    return navigator.locks.request(LOCK, fn) as unknown as Promise<T>;
+  }
+  const run = localLock.then(fn, fn);
+  localLock = run.catch(() => {});
+  return run;
+}
+
 async function queueExists(): Promise<boolean> {
   // indexedDB.databases() is missing in some older browsers: assume it may exist.
   if (typeof indexedDB.databases !== "function") return true;
@@ -67,7 +83,7 @@ export function getDeviceId(): string {
 }
 
 export async function enqueuePickup(entry: Omit<QueueEntry, "attempts" | "lastError">): Promise<void> {
-  await withStore("readwrite", (s) => s.put({ ...entry, attempts: 0, lastError: null }));
+  await withQueueLock(() => withStore("readwrite", (s) => s.put({ ...entry, attempts: 0, lastError: null })));
 }
 
 /** Waiting pickups, oldest first. Only the given user's, if one is given. */
@@ -93,12 +109,16 @@ async function markFailed(entries: QueueEntry[], errors: Map<string, string>): P
 
 /** Deletes the queue's database once nothing is waiting, so an idle phone keeps nothing. */
 export async function dropQueueIfEmpty(): Promise<void> {
-  if (!(await queueExists())) return;
-  const left = (await withStore("readonly", (s) => s.count())) ?? 0;
-  if (left > 0) return;
-  await new Promise<void>((resolve) => {
-    const req = indexedDB.deleteDatabase(DB_NAME);
-    req.onsuccess = req.onerror = req.onblocked = () => resolve();
+  await withQueueLock(async () => {
+    if (!(await queueExists())) return;
+    const left = (await withStore("readonly", (s) => s.count())) ?? 0;
+    if (left > 0) return;
+    // If another tab holds the database open, the delete waits for it; a save
+    // that comes after this one is queued behind the delete, so it survives.
+    await new Promise<void>((resolve) => {
+      const req = indexedDB.deleteDatabase(DB_NAME);
+      req.onsuccess = req.onerror = req.onblocked = () => resolve();
+    });
   });
 }
 
