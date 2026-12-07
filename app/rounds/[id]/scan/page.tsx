@@ -65,6 +65,7 @@ async function ScanPageContent({ params }: { params: Promise<{ id: string }> }) 
       }}
       initialCollected={round.pickupCount}
       canVoid={can(actor.role, "pickup.void")}
+      userId={actor.userId}
     />
   );
 }

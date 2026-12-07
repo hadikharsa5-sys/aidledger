@@ -88,14 +88,16 @@ model User {
   roundsCreated      Round[]
   pickups            Pickup[]             @relation("PickupVolunteer")
   pickupsVoided      Pickup[]             @relation("PickupVoidedBy")
+  pickupConflicts    PickupConflict[]     @relation("PickupConflictVolunteer")
+  conflictsResolved  PickupConflict[]     @relation("PickupConflictResolvedBy")
   auditLogs          AuditLog[]
 }
 
 model Household {
-  id                 String              @id @default(cuid())
+  id                 String               @id @default(cuid())
   organisationId     String
-  organisation       Organisation        @relation(fields: [organisationId], references: [id])
-  code               String              @unique // opaque code printed on the QR card; never personal data (AH-11)
+  organisation       Organisation         @relation(fields: [organisationId], references: [id])
+  code               String               @unique // opaque code printed on the QR card; never personal data (AH-11)
   headName           String // as typed, Arabic or Latin
   headNameNormalized String // filled on save by the normalisation module (AH-07), used for matching
   phone              String? // as typed
@@ -104,17 +106,18 @@ model Household {
   address            String?
   notes              String? // free text for the coordinator (AH-09)
   vulnerabilityFlags VulnerabilityFlag[] // up to 3, checked on save (AH-09)
-  status             HouseholdStatus     @default(ACTIVE)
+  status             HouseholdStatus      @default(ACTIVE)
   mergedIntoId       String?
-  mergedInto         Household?          @relation("MergedInto", fields: [mergedIntoId], references: [id])
-  mergedFrom         Household[]         @relation("MergedInto")
+  mergedInto         Household?           @relation("MergedInto", fields: [mergedIntoId], references: [id])
+  mergedFrom         Household[]          @relation("MergedInto")
   registeredById     String
-  registeredBy       User                @relation("RegisteredBy", fields: [registeredById], references: [id])
-  createdAt          DateTime            @default(now())
-  updatedAt          DateTime            @updatedAt
+  registeredBy       User                 @relation("RegisteredBy", fields: [registeredById], references: [id])
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
   members            Member[]
   consents           Consent[]
   pickups            Pickup[]
+  pickupConflicts    PickupConflict[]
   duplicatesAsA      DuplicateCandidate[] @relation("DuplicateA")
   duplicatesAsB      DuplicateCandidate[] @relation("DuplicateB")
 
@@ -169,19 +172,20 @@ model DuplicateCandidate {
 }
 
 model Round {
-  id             String       @id @default(cuid())
-  organisationId String
-  organisation   Organisation @relation(fields: [organisationId], references: [id])
-  name           String
-  date           DateTime
-  location       String
-  status         RoundStatus  @default(DRAFT)
-  eligibility    Json // { areas?: string[], flags?: VulnerabilityFlag[] (any of), minHouseholdSize?: number }
-  createdById    String
-  createdBy      User         @relation(fields: [createdById], references: [id])
-  createdAt      DateTime     @default(now())
-  items          RoundItem[]
-  pickups        Pickup[]
+  id              String           @id @default(cuid())
+  organisationId  String
+  organisation    Organisation     @relation(fields: [organisationId], references: [id])
+  name            String
+  date            DateTime
+  location        String
+  status          RoundStatus      @default(DRAFT)
+  eligibility     Json // { areas?: string[], flags?: VulnerabilityFlag[] (any of), minHouseholdSize?: number }
+  createdById     String
+  createdBy       User             @relation(fields: [createdById], references: [id])
+  createdAt       DateTime         @default(now())
+  items           RoundItem[]
+  pickups         Pickup[]
+  pickupConflicts PickupConflict[]
 
   @@index([organisationId, status])
 }
@@ -215,6 +219,11 @@ model Pickup {
   voidedById    String?
   voidedBy      User?     @relation("PickupVoidedBy", fields: [voidedById], references: [id])
   voidReason    String?
+  // Offline sync (MR-19): the phone gives every pickup an id when Confirm is
+  // pressed, so a pickup sent twice (a retry, or a request that got through
+  // just before the signal dropped) is recorded once.
+  clientId      String?   @unique
+  deviceId      String?
 
   // One pickup per household per round is enforced by a PARTIAL unique index,
   // hand-written in prisma/migrations/*_init/migration.sql:
@@ -223,6 +232,36 @@ model Pickup {
   // don't count, so a household can collect again after a void.
   // Do not replace it with @@unique([roundId, householdId]).
   @@index([roundId, householdId])
+}
+
+// MR-19: a pickup recorded on a phone with no signal that couldn't be recorded
+// when it synced (the family had collected on another phone first, the round
+// had closed, ...). Kept for the coordinator, never dropped.
+model PickupConflict {
+  id               String     @id @default(cuid())
+  clientId         String     @unique // the phone's id for the pickup, so a retried sync stores it once
+  deviceId         String
+  roundId          String
+  round            Round      @relation(fields: [roundId], references: [id])
+  householdCode    String // as scanned or typed
+  householdId      String?
+  household        Household? @relation(fields: [householdId], references: [id])
+  volunteerId      String
+  volunteer        User       @relation("PickupConflictVolunteer", fields: [volunteerId], references: [id])
+  recordedAt       DateTime // when it happened on the phone
+  point            String?
+  proxyName        String?
+  proxyRelation    String?
+  proxyIdOrNote    String?
+  reason           String // why recordPickup refused it, e.g. already_collected, round_not_open, not_eligible
+  existingPickupId String? // for already_collected: the pickup that got there first
+  createdAt        DateTime   @default(now()) // when it synced
+  resolvedAt       DateTime?
+  resolvedById     String?
+  resolvedBy       User?      @relation("PickupConflictResolvedBy", fields: [resolvedById], references: [id])
+  resolutionNote   String?
+
+  @@index([roundId, resolvedAt])
 }
 
 model AuditLog {

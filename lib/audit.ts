@@ -17,11 +17,12 @@ export type AuditAction =
   | "PICKUP_RECORDED"
   | "PICKUP_VOIDED"
   | "PICKUP_SYNC_CONFLICT"
+  | "PICKUP_CONFLICT_RESOLVED"
   | "USER_CREATED"
   | "USER_DEACTIVATED"
   | "ROLE_CHANGED";
 
-export type AuditEntity = "Household" | "DuplicateCandidate" | "Round" | "Pickup" | "User";
+export type AuditEntity = "Household" | "DuplicateCandidate" | "Round" | "Pickup" | "PickupConflict" | "User";
 
 export type AuditEntry = {
   action: AuditAction;
