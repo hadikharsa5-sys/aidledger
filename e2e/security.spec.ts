@@ -36,6 +36,11 @@ test("a user deactivated while logged in loses access at once", async ({ page })
   await page.goto("/rounds");
   await expect(page).toHaveURL(/\/rounds$/);
 
+  // Promoted while logged in: the header shows the new role straight away.
+  await query(`UPDATE "User" SET role = 'COORDINATOR' WHERE email = $1`, [email]);
+  await page.reload();
+  await expect(page.getByText("Leaving Volunteer · Coordinator")).toBeVisible();
+
   await query(`UPDATE "User" SET active = false WHERE email = $1`, [email]);
 
   // The session cookie is still valid, but the next page is refused, and the
@@ -44,6 +49,7 @@ test("a user deactivated while logged in loses access at once", async ({ page })
   await expect(page).toHaveURL(/\/login/);
   await expect(page.getByRole("heading", { name: "Log in to AidLedger" })).toBeVisible();
   await expect(page.getByLabel("Email")).toBeVisible();
+  await expect(page.getByText("Leaving Volunteer", { exact: false })).toHaveCount(0);
 
   // The offline list API refuses it too.
   const api = await page.request.get("/api/rounds/any-round/offline");

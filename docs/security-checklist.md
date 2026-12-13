@@ -7,7 +7,7 @@ Every route handler, server action and page, checked for four things:
 - **Org**: only the user's own organisation's data is read or changed.
 - **Input**: input is type-checked and length-limited.
 
-Also checked: no personal data in logs or QR codes. Pass done 7 Dec 2026 on `main` at 4c3f319, plus the two actions added by PR #34.
+Also checked: no personal data in logs or QR codes. Pass done 7 Dec 2026, updated 13 Dec 2026 on `main` after PR #34 (MR-19) merged.
 
 ## How access is checked
 
@@ -41,8 +41,8 @@ Also checked: no personal data in logs or QR codes. Pass done 7 Dec 2026 on `mai
 | `voidPickupAction` | ✅ | ✅ `pickup.void` | ✅ | ✅ | **Fixed:** reason cut to 500. Open rounds only. |
 | `lookupCardAction` | ✅ | ✅ `pickup.record` | ✅ | ✅ | **Fixed:** non-text or over-64-character codes are "not found" |
 | `searchHouseholdsAction` | ✅ | ✅ `pickup.record` | ✅ | ✅ | **Fixed:** query cut to 100 characters; non-text refused |
-| `syncOfflinePickupsAction` (PR #34) | ✅ | ✅ `pickup.record` | ✅ | ✅ batch ≤ 100, ids and lengths checked, clock clamped | Each item goes through `recordPickup` |
-| `resolvePickupConflictAction` (PR #34) | ✅ | ✅ `pickup.void` | ✅ | ✅ note required, ≤ 500 | |
+| `syncOfflinePickupsAction` (MR-19) | ✅ | ✅ `pickup.record` | ✅ | ✅ batch ≤ 100, ids and lengths checked, clock clamped | Each item goes through `recordPickup` |
+| `resolvePickupConflictAction` (MR-19) | ✅ | ✅ `pickup.void` | ✅ | ✅ note required, ≤ 500 | |
 
 ## Pages
 
@@ -56,6 +56,7 @@ numbers, addresses, flags or a proxy's ID (HK-16).
 | `/households/[id]`, `/households/[id]/card` | Org-scoped; card reprint limited by `canPrintCard` |
 | `/duplicates/*` | `duplicate.review` in the lib functions |
 | `/rounds`, `/rounds/[id]`, `/rounds/[id]/scan` | Sections shown by role (`can(...)`), data re-checked in the lib |
+| Header (`app/user-menu.tsx`) | **Fixed:** name and role come from the database (`currentUser`), so a role change shows at once and a deactivated user sees no menu |
 | `/login` | **Fixed:** checks the database too. A deactivated user's old cookie no longer sends them back into the app, which would have caused a redirect loop. |
 
 ## Personal data in logs and QR codes
@@ -86,9 +87,6 @@ numbers, addresses, flags or a proxy's ID (HK-16).
 2. **Content-Security-Policy.** Needs nonces for Next.js's inline scripts; worth its own ticket and test.
 3. **Old audit rows with proxy details.** `PICKUP_RECORDED` rows written before this fix still hold the proxy's name and
    ID. Decide whether to scrub them with a one-off migration, since audit rows are otherwise never edited.
-4. **Header name and role.** The user menu shows the name and role from the session cookie, so after a demotion it shows
-   the old role until the next login. Access is already correct; this is display only. To fix after PR #34 lands,
-   because #34 also changes `app/user-menu.tsx`.
 
 ## Tests added
 
@@ -96,5 +94,5 @@ numbers, addresses, flags or a proxy's ID (HK-16).
 - `__tests__/pickups.test.ts`: no proxy name or ID in the audit row; text fields cut; non-text proxy refused.
 - `__tests__/pickup-lookup.test.ts`: long or non-text codes and searches.
 - `__tests__/rounds.test.ts`: area limits.
-- `e2e/security.spec.ts`: the headers are sent; a user deactivated while logged in is sent to the login page at once,
-  with no redirect loop, and the offline API answers 401.
+- `e2e/security.spec.ts`: the headers are sent; a role change shows in the header at once; a user deactivated while
+  logged in is sent to the login page at once, with no redirect loop and no menu, and the offline API answers 401.
