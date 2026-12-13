@@ -73,15 +73,64 @@ export function scorePair(a: PairSide, b: PairSide, nameSimilarity: number): { s
   return { score: round2(score / MAX_SCORE), reasons };
 }
 
-type Row = { id: string; phoneNormalized: string | null; area: string; createdAt: Date; nameSimilarity: number };
+type Row = { id: string; headName: string; phoneNormalized: string | null; area: string; createdAt: Date; nameSimilarity: number };
+
+/** What a household is compared on. excludeId leaves the household itself out. */
+export type Subject = {
+  organisationId: string;
+  excludeId?: string;
+  headNameNormalized: string;
+  phoneNormalized: string | null;
+  area: string;
+  memberNames: string[];
+};
+
+export type Match = { householdId: string; headName: string; area: string; createdAt: Date; score: number; reasons: Reason[] };
+
+/**
+ * Active households of the same organisation that score above the threshold
+ * against the subject, highest score first. Saves nothing, so it also works on
+ * a household that is still being filled in (AH-13).
+ */
+export async function findMatches(db: PrismaClient, s: Subject): Promise<Match[]> {
+  // Phone matches anywhere in the organisation. In the same area: similar names
+  // (trigram index; "%" is pg_trgm's similarity operator, default 0.3), and
+  // households of the same size, whose member lists are compared below; that
+  // finds a family registered again with the spouse as head.
+  const rows = await db.$queryRaw<Row[]>`
+    SELECT "id", "headName", "phoneNormalized", "area", "createdAt",
+           similarity("headNameNormalized", ${s.headNameNormalized})::float AS "nameSimilarity"
+    FROM "Household"
+    WHERE "organisationId" = ${s.organisationId}
+      AND "status" = 'ACTIVE'
+      AND "id" <> ${s.excludeId ?? ""}
+      AND (
+        ("phoneNormalized" IS NOT NULL AND "phoneNormalized" = ${s.phoneNormalized})
+        OR (lower("area") = lower(${s.area}) AND "headNameNormalized" % ${s.headNameNormalized})
+        OR (lower("area") = lower(${s.area})
+            AND (SELECT count(*) FROM "Member" m WHERE m."householdId" = "Household"."id") = ${s.memberNames.length})
+      )`;
+  if (rows.length === 0) return [];
+
+  const members = await db.member.findMany({ where: { householdId: { in: rows.map((r) => r.id) } }, select: { householdId: true, name: true } });
+  const namesOf = new Map<string, string[]>();
+  for (const m of members) namesOf.set(m.householdId, [...(namesOf.get(m.householdId) ?? []), m.name]);
+
+  const self: PairSide = { phoneNormalized: s.phoneNormalized, area: s.area, memberNames: s.memberNames };
+  const matches: Match[] = [];
+  for (const r of rows) {
+    const { score, reasons } = scorePair(self, { phoneNormalized: r.phoneNormalized, area: r.area, memberNames: namesOf.get(r.id) ?? [] }, r.nameSimilarity);
+    if (score >= THRESHOLD) matches.push({ householdId: r.id, headName: r.headName, area: r.area, createdAt: r.createdAt, score, reasons });
+  }
+  return matches.sort((x, y) => y.score - x.score);
+}
 
 export type NewCandidate = { candidateId: string; otherHouseholdId: string; score: number; reasons: Reason[] };
 
 /**
- * Finds likely duplicates of one household and stores those above the
- * threshold as OPEN DuplicateCandidates. A pair that already has a candidate,
- * whatever its status, is skipped, so a dismissed pair is never flagged again.
- * Only active households of the same organisation are compared.
+ * Finds likely duplicates of one saved household and stores them as OPEN
+ * DuplicateCandidates. A pair that already has a candidate, whatever its
+ * status, is skipped, so a dismissed pair is never flagged again.
  */
 export async function detectDuplicates(db: PrismaClient, householdId: string): Promise<NewCandidate[]> {
   const h = await db.household.findUnique({
@@ -90,57 +139,40 @@ export async function detectDuplicates(db: PrismaClient, householdId: string): P
   });
   if (!h || h.status !== "ACTIVE") return [];
 
-  // Phone matches anywhere in the organisation. In the same area: similar names
-  // (trigram index; "%" is pg_trgm's similarity operator, default 0.3), and
-  // households of the same size, whose member lists are compared below; that
-  // finds a family registered again with the spouse as head.
-  const rows = await db.$queryRaw<Row[]>`
-    SELECT "id", "phoneNormalized", "area", "createdAt",
-           similarity("headNameNormalized", ${h.headNameNormalized})::float AS "nameSimilarity"
-    FROM "Household"
-    WHERE "organisationId" = ${h.organisationId}
-      AND "status" = 'ACTIVE'
-      AND "id" <> ${h.id}
-      AND (
-        ("phoneNormalized" IS NOT NULL AND "phoneNormalized" = ${h.phoneNormalized})
-        OR (lower("area") = lower(${h.area}) AND "headNameNormalized" % ${h.headNameNormalized})
-        OR (lower("area") = lower(${h.area})
-            AND (SELECT count(*) FROM "Member" m WHERE m."householdId" = "Household"."id") = ${h.members.length})
-      )`;
-  if (rows.length === 0) return [];
+  const matches = await findMatches(db, {
+    organisationId: h.organisationId,
+    excludeId: h.id,
+    headNameNormalized: h.headNameNormalized,
+    phoneNormalized: h.phoneNormalized,
+    area: h.area,
+    memberNames: h.members.map((m) => m.name),
+  });
+  if (matches.length === 0) return [];
 
-  const otherIds = rows.map((r) => r.id);
-  const [members, existing] = await Promise.all([
-    db.member.findMany({ where: { householdId: { in: otherIds } }, select: { householdId: true, name: true } }),
-    db.duplicateCandidate.findMany({
-      where: {
-        OR: [
-          { householdAId: h.id, householdBId: { in: otherIds } },
-          { householdBId: h.id, householdAId: { in: otherIds } },
-        ],
-      },
-      select: { householdAId: true, householdBId: true },
-    }),
-  ]);
+  const otherIds = matches.map((m) => m.householdId);
+  const existing = await db.duplicateCandidate.findMany({
+    where: {
+      OR: [
+        { householdAId: h.id, householdBId: { in: otherIds } },
+        { householdBId: h.id, householdAId: { in: otherIds } },
+      ],
+    },
+    select: { householdAId: true, householdBId: true },
+  });
   const seen = new Set(existing.flatMap((c) => [c.householdAId, c.householdBId]));
-  const namesOf = new Map<string, string[]>();
-  for (const m of members) namesOf.set(m.householdId, [...(namesOf.get(m.householdId) ?? []), m.name]);
 
-  const self: PairSide = { phoneNormalized: h.phoneNormalized, area: h.area, memberNames: h.members.map((m) => m.name) };
   const created: NewCandidate[] = [];
-  for (const r of rows) {
-    if (seen.has(r.id)) continue;
-    const { score, reasons } = scorePair(self, { phoneNormalized: r.phoneNormalized, area: r.area, memberNames: namesOf.get(r.id) ?? [] }, r.nameSimilarity);
-    if (score < THRESHOLD) continue;
+  for (const m of matches) {
+    if (seen.has(m.householdId)) continue;
     // A is the household registered first, B the later one.
-    const [a, b] = r.createdAt <= h.createdAt ? [r.id, h.id] : [h.id, r.id];
+    const [a, b] = m.createdAt <= h.createdAt ? [m.householdId, h.id] : [h.id, m.householdId];
     const c = await db.duplicateCandidate.upsert({
       where: { householdAId_householdBId: { householdAId: a, householdBId: b } },
-      create: { householdAId: a, householdBId: b, score, reasons },
+      create: { householdAId: a, householdBId: b, score: m.score, reasons: m.reasons },
       update: {},
       select: { id: true },
     });
-    created.push({ candidateId: c.id, otherHouseholdId: r.id, score, reasons });
+    created.push({ candidateId: c.id, otherHouseholdId: m.householdId, score: m.score, reasons: m.reasons });
   }
   return created;
 }

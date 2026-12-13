@@ -100,4 +100,47 @@ describe("RegistrationForm", () => {
     fireEvent.click(screen.getByRole("button", { name: "+ Add member" }));
     expect(screen.getByText("3")).toBeTruthy();
   });
+
+  describe("possible duplicate warning (AH-13)", () => {
+    const warning = { duplicates: [{ headName: "Huda Jaber", area: "Mina", registeredAt: new Date("2026-10-03"), reasons: ["Same phone", "Same area"] }] };
+
+    async function saveWithWarning() {
+      const action = vi.fn(async (_prev: unknown, data: FormData) => (data.get("duplicateChecked") === "yes" ? undefined : warning));
+      render(<RegistrationForm action={action} areas={[]} consent={consent} />);
+      goToConsent();
+      fireEvent.click(screen.getByLabelText(/they agreed/));
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Save household" }));
+      });
+      return action;
+    }
+
+    it("shows the other family's name, area and why, but can still save", async () => {
+      await saveWithWarning();
+      expect(screen.getByText("Possible duplicate")).toBeTruthy();
+      expect(screen.getByText("Huda Jaber")).toBeTruthy();
+      expect(screen.getByText("Same phone")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Save anyway, send for review" })).toBeTruthy();
+    });
+
+    it("Save anyway sends the same form again, marked as checked", async () => {
+      const action = await saveWithWarning();
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Save anyway, send for review" }));
+      });
+      expect(action).toHaveBeenCalledTimes(2);
+      const second = (action.mock.calls[1] as unknown[])[1] as FormData;
+      expect(second.get("duplicateChecked")).toBe("yes");
+      expect(second.get("headName")).toBe("Mhmd Haddad");
+      expect(second.get("consent")).toBe("yes");
+    });
+
+    it("Go back returns to step 1 with everything still filled in", async () => {
+      await saveWithWarning();
+      fireEvent.click(screen.getByRole("button", { name: "Go back and check" }));
+      expect(screen.queryByText("Possible duplicate")).toBeNull();
+      expect(screen.getByText(/Step 1 of 3/)).toBeTruthy();
+      expect((screen.getByLabelText(/Head of household name/) as HTMLInputElement).value).toBe("Mhmd Haddad");
+    });
+  });
 });
