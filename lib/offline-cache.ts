@@ -94,14 +94,15 @@ export async function refreshRound(roundId: string): Promise<OfflineRound | null
 export async function markCollected(
   roundId: string,
   code: string,
-  pickup: { point: string | null; proxy: { name: string; relation: string } | null }
+  pickup: { point: string | null; proxy: { name: string; relation: string } | null },
+  volunteer = "You"
 ): Promise<void> {
   const round = await loadRound(roundId);
   const h = round?.households.find((x) => x.code === code);
   if (!round || !h) return;
   h.collected = {
     at: new Date().toISOString(),
-    volunteer: "You",
+    volunteer,
     point: pickup.point,
     proxy: pickup.proxy ? { ...pickup.proxy, idOrNote: null } : null,
   };
