@@ -112,10 +112,15 @@ test(`${PARALLEL} volunteer sessions confirm the same family at once: exactly 1 
 
     const recorded = (p: Page) => p.getByRole("status").filter({ hasText: /^✓ Recorded for / });
     const collected = (p: Page) => p.getByRole("alert").filter({ hasText: "Already collected" });
+    // Since MR-19 a Confirm that fails for any reason (a server error under
+    // load, not only no signal) is kept on the phone as "Saved offline".
+    // That's a failed run here, reported as such instead of a timeout.
+    const savedOffline = (p: Page) => p.getByRole("alert").filter({ hasText: "Saved offline" });
     const outcomes = await Promise.all(
       sessions.map(async ({ page }) => {
-        await expect(recorded(page).or(collected(page))).toBeVisible();
-        return (await recorded(page).isVisible()) ? "recorded" : "collected";
+        await expect(recorded(page).or(collected(page)).or(savedOffline(page))).toBeVisible();
+        if (await recorded(page).isVisible()) return "recorded";
+        return (await collected(page).isVisible()) ? "collected" : "savedOffline";
       })
     );
 
@@ -132,9 +137,13 @@ test(`${PARALLEL} volunteer sessions confirm the same family at once: exactly 1 
     );
     const winner = sessions[outcomes.indexOf("recorded")]?.user.name;
     const ok = outcomes.filter((o) => o === "recorded").length;
-    if (ok !== 1 || rows.length !== 1 || rows[0].volunteer !== winner || audit.n !== 1) {
-      failures.push({ run, code, recorded: ok, pickups: rows.length, audits: audit.n, winner, saved: rows[0]?.volunteer });
+    const offline = sessions.filter((_, s) => outcomes[s] === "savedOffline").map((x) => x.user.name);
+    if (ok !== 1 || offline.length || rows.length !== 1 || rows[0].volunteer !== winner || audit.n !== 1) {
+      failures.push({ run, code, recorded: ok, savedOffline: offline, pickups: rows.length, audits: audit.n, winner, saved: rows[0]?.volunteer });
     }
+    // A phone with a queued pickup would sync it later and muddle the next
+    // runs, so stop here and report what happened.
+    if (offline.length) break;
 
     // The 19 others are shown who recorded it, then move on to the next family.
     await Promise.all(
