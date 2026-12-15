@@ -8,7 +8,8 @@ import { buildXlsx, type Row } from "@/lib/xlsx";
 // - "Summary" sheet: counts only (households, items, by area, by vulnerability).
 // - "Receipts" sheet: one line per pickup, identified by the household code.
 // No household or member names, phones, or proxy names or ID numbers: the
-// report doesn't carry them, so the file can't either.
+// report doesn't carry them, so the file can't either. Volunteer names are
+// left out too, since the file can go to donors (the page still shows them).
 
 export const FLAG_NAME: Record<ReportFlag, string> = {
   ELDERLY: "Elderly",
@@ -74,14 +75,14 @@ export function reportWorkbook(report: RoundReport, generatedAt = new Date()): B
     { cells: ["A household with more than one flag is counted under each of them."] },
   ];
   const receipts: Row[] = [
-    { cells: ["Household code", "Date and time (Beirut)", "Volunteer", "Collected by", "Point"], bold: true },
+    { cells: ["Household code", "Date and time (Beirut)", "Collected by", "Point"], bold: true },
     ...report.receipts.map(
-      (r): Row => ({ cells: [r.householdCode, beirutDateTime(r.recordedAt), r.volunteer, collectorText(r.collector), r.point] })
+      (r): Row => ({ cells: [r.householdCode, beirutDateTime(r.recordedAt), collectorText(r.collector), r.point] })
     ),
   ];
   return buildXlsx([
     { name: "Summary", rows: summary, widths: [34, 14, 14] },
-    { name: "Receipts", rows: receipts, widths: [22, 22, 24, 28, 16] },
+    { name: "Receipts", rows: receipts, widths: [22, 22, 28, 16] },
   ]);
 }
 

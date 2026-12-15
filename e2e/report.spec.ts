@@ -60,7 +60,7 @@ test("a coordinator opens the report and downloads an Excel file with the same t
   expect({ expected: value("Expected"), reached: value("Reached"), reachedExpected: value("Reached, of those expected") }).toEqual(onPage);
   expect(value("حصة غذائية")).toBe(3);
   expect(sheets.Receipts).toHaveLength(4); // header + 3 pickups
-  expect(sheets.Receipts.slice(1).map((r) => r[3]).sort()).toEqual(["Household", "Household", "Proxy (neighbour)"]);
+  expect(sheets.Receipts.slice(1).map((r) => r[2]).sort()).toEqual(["Household", "Household", "Proxy (neighbour)"]);
 
   const xml = [...files.values()].join("\n");
   for (const name of [...headNames, "E2E Proxy Person", "ID 4455"]) expect(xml, name).not.toContain(name);
