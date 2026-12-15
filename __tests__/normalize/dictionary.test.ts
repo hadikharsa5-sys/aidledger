@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyDictionary, buildLookup, normalizeName } from "@/lib/normalize";
 import variants from "@/lib/normalize/name-variants.json";
+import { FAMILY_NAMES, FEMALE_FIRST_NAMES, MALE_FIRST_NAMES } from "@/prisma/seed-data/names";
 
 describe("Spelling dictionary", () => {
   it.each(["mohammad", "mohamad", "mhmd", "muhammad", "mohammed", "mohamed"])("%s -> mohammad", (v) => {
@@ -74,6 +75,27 @@ describe("normalizeName: full pipeline", () => {
   it("keeps different people different", () => {
     expect(normalizeName("Ali Haddad")).not.toBe(normalizeName("Hassan Haddad"));
     expect(normalizeName("Hajar Khoury")).not.toBe(normalizeName("Hajjar Khoury"));
+  });
+
+  it("matches the Arabic and Latin spelling of the same name (AH-17)", () => {
+    expect(normalizeName("محمد حداد")).toBe(normalizeName("Mhmd Haddad"));
+    expect(normalizeName("فاطمة المصري")).toBe(normalizeName("Fatme El Masri"));
+    expect(normalizeName("حيدر موسى")).toBe(normalizeName("Haidar Moussa"));
+    expect(normalizeName("يوسف عيسى")).toBe(normalizeName("Youssef Eissa"));
+  });
+
+  // Only the main Latin spelling: some extra spellings are also other names
+  // (Hajar is a first name, حجار is Hajjar), and those must stay apart.
+  it("knows the Arabic spelling of every name in the seed lists (AH-17)", () => {
+    const missing = [...MALE_FIRST_NAMES, ...FEMALE_FIRST_NAMES, ...FAMILY_NAMES]
+      .filter((n) => normalizeName(n.latin[0]) !== normalizeName(n.ar))
+      .map((n) => `${n.ar} / ${n.latin.join(", ")}`);
+    expect(missing).toEqual([]);
+  });
+
+  it("keeps different Arabic names different", () => {
+    expect(normalizeName("علي حداد")).not.toBe(normalizeName("حسن حداد"));
+    expect(normalizeName("محمد")).not.toBe(normalizeName("Ahmad"));
   });
 
   it("is idempotent", () => {
