@@ -47,6 +47,11 @@ async function RoundPageContent({ params }: { params: Promise<{ id: string }> })
         )}
         {canManage && round.status === "DRAFT" && <StatusButton roundId={id} to="OPEN" label="Open round" />}
         {canManage && round.status === "OPEN" && <StatusButton roundId={id} to="CLOSED" label="Close round" />}
+        {can(actor.role, "report.view") && round.status !== "DRAFT" && (
+          <Link href={`/rounds/${id}/report`} className={secondaryButtonClass}>
+            Report
+          </Link>
+        )}
         {round.status === "OPEN" && can(actor.role, "pickup.record") && (
           <Link href={`/rounds/${id}/scan`} className={buttonClass}>
             Start scanning
