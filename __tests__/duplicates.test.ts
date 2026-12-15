@@ -5,6 +5,8 @@ import { CURRENT_CONSENT_VERSION } from "@/lib/consent";
 import { createPrismaClient } from "@/lib/db";
 import { detectDuplicates, scanOrganisation, scorePair, THRESHOLD, type PairSide } from "@/lib/duplicates";
 import { registerHousehold, type RegistrationInput } from "@/lib/households";
+import { normalizeName } from "@/lib/normalize";
+import { renormalizeHeadNames } from "@/lib/renormalize";
 import type { Actor } from "@/lib/pickups";
 import { generateHouseholds } from "@/prisma/seed-data/households";
 import { makeOrganisation, makeUser } from "./helpers/factory";
@@ -119,6 +121,26 @@ describe.skipIf(!TEST_DB)("against Postgres", () => {
     });
     expect(b.possibleDuplicates).toBe(1);
     expect(await candidatesBetween(a.householdId, b.householdId)).toHaveLength(1);
+  });
+
+  it("flags the Arabic and Latin spelling of one family without a phone (AH-17)", async () => {
+    const { register } = await org();
+    const a = await register({ headName: "محمد حداد", area: "Zahle" });
+    const b = await register({ headName: "Mohamad Haddad", area: "Zahle" });
+    expect(b.possibleDuplicates).toBe(1);
+    const [c] = await candidatesBetween(a.householdId, b.householdId);
+    expect((c.reasons as { code: string }[]).map((r) => r.code)).toContain("name");
+  });
+
+  it("renormalising updates old forms and then changes nothing (AH-17)", async () => {
+    const { register } = await org();
+    const a = await register({ headName: "فاطمة المصري", area: "Zahle" });
+    await db.household.update({ where: { id: a.householdId }, data: { headNameNormalized: "old form" } });
+    const first = await renormalizeHeadNames(db);
+    expect(first.updated).toBeGreaterThanOrEqual(1);
+    const row = await db.household.findUniqueOrThrow({ where: { id: a.householdId } });
+    expect(row.headNameNormalized).toBe(normalizeName("Fatima Masri"));
+    expect((await renormalizeHeadNames(db)).updated).toBe(0);
   });
 
   it("does not flag different families", async () => {

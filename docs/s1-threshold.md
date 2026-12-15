@@ -46,10 +46,34 @@ At 0.29 the threshold sat exactly on the two weakest real pairs, so any small ch
 would have dropped recall to 96%. 0.24 is the middle of the gap between 0.19 and 0.29, with the same result and
 room on both sides.
 
+## After AH-17 (Arabic spellings in the dictionary)
+
+Run on 2026-12-15 after adding the Arabic spelling of every seed name to `lib/normalize/name-variants.json`, so
+"محمد حداد" and "Mohamad Haddad" now normalise to the same text (`mohammad haddad`).
+
+| Measure | Before (0.24) | After AH-17 (0.24) |
+| --- | --- | --- |
+| Recall | 50 / 50 | **50 / 50** |
+| False flags | 0 | **0** |
+| Recall when the phone is not used | 49 / 50 (script pairs 9 / 10) | **50 / 50** (script pairs 10 / 10) |
+| Pairs compared | 2,441 | 2,601 |
+| Weakest real duplicate | 0.29 | 0.29 |
+| Highest non-duplicate | 0.19 | 0.20 |
+
+The threshold stays at **0.24**, still inside the gap (0.20 to 0.29).
+
+"When the phone is not used" matters because a pair written in Arabic and in Latin letters was mostly found through
+the shared phone. Without the phone (a household registered without one, a changed number, or a check that may not
+use the phone, such as the volunteer's warning) only the name, area and members are left, and before AH-17 the two
+spellings of a name had almost nothing in common for the trigram match. The highest non-duplicate went from 0.19
+to 0.20 because different families with the same name in the same area, one in Arabic and one in Latin letters, are
+now compared too; they stay below the threshold.
+
 ## Reproduce
 
 ```bash
 npm run db:seed     # 500 households + the 50 labelled duplicates
+npm run db:renormalize  # only on an existing database, after changing the dictionary
 npm run db:detect   # duplicate detection over the seeded households
 npm run s1          # recall and false flags, saved in reports/s1/
 ```
@@ -57,6 +81,6 @@ npm run s1          # recall and false flags, saved in reports/s1/
 ## Limits
 
 - The data is synthetic and the 50 pairs follow the five variation types of MH-08; real registrations will vary
-  more. Re-run S1 after any change to the scoring (AH-17) and for the final report (MH-17).
+  more. Re-run S1 after any change to the scoring or the dictionary, and for the final report (MH-17).
 - False flags only count pairs that detection compares at all (same phone, or same area with a similar name or the
   same household size).
