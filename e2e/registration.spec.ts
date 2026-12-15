@@ -82,3 +82,53 @@ test("the server rejects a registration that arrives without consent", async ({ 
   await expect(page).toHaveURL(/\/households\/new$/);
   expect(await householdCount(headName)).toBe(0);
 });
+
+test("going back from a ticked consent step and pressing Next doesn't save", async ({ page }) => {
+  const headName = familyName();
+  await fillUntilConsent(page, headName);
+  await consentBox(page).check();
+
+  await page.getByRole("button", { name: "← Back" }).click();
+  await page.getByRole("button", { name: "Next: consent" }).click();
+
+  await expect(saveButton(page)).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(await householdCount(headName)).toBe(0);
+});
+
+test("AH-13: a likely duplicate shows a warning, and the volunteer can still save", async ({ page }) => {
+  // A phone no seeded household has, shared by both registrations.
+  const phone = `71${String(Date.now()).slice(-6)}`;
+  const first = familyName();
+  await fillUntilConsent(page, first);
+  await page.getByRole("button", { name: "← Back" }).click();
+  await page.getByRole("button", { name: "← Back" }).click();
+  await page.locator('input[name="phone"]').fill(phone);
+  await page.getByRole("button", { name: "Next: family members" }).click();
+  await page.getByRole("button", { name: "Next: consent" }).click();
+  await consentBox(page).check();
+  await saveButton(page).click();
+  await expect(page.getByRole("heading", { name: "Household registered" })).toBeVisible();
+
+  const second = `${first} again`;
+  await fillUntilConsent(page, second);
+  await page.getByRole("button", { name: "← Back" }).click();
+  await page.getByRole("button", { name: "← Back" }).click();
+  await page.locator('input[name="phone"]').fill(phone);
+  await page.getByRole("button", { name: "Next: family members" }).click();
+  await page.getByRole("button", { name: "Next: consent" }).click();
+  await consentBox(page).check();
+  await saveButton(page).click();
+
+  await expect(page.getByRole("heading", { name: "Possible duplicate" })).toBeVisible();
+  await expect(page.getByText(first, { exact: true })).toBeVisible();
+  await expect(page.getByText("Same phone")).toBeVisible();
+  // Volunteers never see the other family's phone (HK-16).
+  await expect(page.getByText(phone)).toHaveCount(0);
+  expect(await householdCount(second)).toBe(0);
+
+  await page.getByRole("button", { name: "Save anyway, send for review" }).click();
+  await expect(page.getByRole("heading", { name: "Household registered" })).toBeVisible();
+  await expect(page.getByText("Sent to a coordinator to check for a duplicate")).toBeVisible();
+  expect(await householdCount(second)).toBe(1);
+});

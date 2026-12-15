@@ -6,6 +6,7 @@ import { CODE_PATTERN, generateHouseholdCode } from "@/lib/household-code";
 import {
   getHousehold,
   listKnownAreas,
+  previewDuplicates,
   registerHousehold,
   registrationInputFromForm,
   validateRegistration,
@@ -275,6 +276,35 @@ describe.skipIf(!TEST_DB)("against Postgres", () => {
       const r = await registerHousehold(db, volunteer, input());
       if (r.status !== 201) throw new Error("not created");
       expect(await getHousehold(db, otherOrgCoordinator, r.householdId)).toBeNull();
+    });
+  });
+
+  describe("previewDuplicates (AH-13)", () => {
+    it("warns about a likely duplicate before saving, with name, area and reasons only", async () => {
+      await registerHousehold(db, volunteer, input({ headName: "Huda Jaber", phone: "70 555 123", area: "Mina" }));
+      const r = await previewDuplicates(db, volunteer, input({ headName: "Hoda Jabir", phone: "+961 70 555123", area: "Mina" }));
+      expect(r.status).toBe(200);
+      if (r.status !== 200) return;
+      expect(r.matches[0]).toEqual({ headName: "Huda Jaber", area: "Mina", registeredAt: expect.any(Date), reasons: expect.arrayContaining(["Same phone"]) });
+      expect(Object.keys(r.matches[0]).sort()).toEqual(["area", "headName", "reasons", "registeredAt"]);
+    });
+
+    it("saves nothing", async () => {
+      const counts = () => Promise.all([db.household.count({ where: { organisationId: orgId } }), db.duplicateCandidate.count()]);
+      const before = await counts();
+      await previewDuplicates(db, volunteer, input({ phone: "03 412 587" }));
+      expect(await counts()).toEqual(before);
+    });
+
+    it("is empty for a new family", async () => {
+      const r = await previewDuplicates(db, volunteer, input({ headName: "Zeina Unique", phone: "81 000 111", area: "Nowhere", members: [] }));
+      expect(r).toEqual({ status: 200, matches: [] });
+    });
+
+    it("never looks at another organisation", async () => {
+      await registerHousehold(db, otherOrgCoordinator, input({ headName: "Only There", phone: "76 444 333", area: "Tyre", members: [] }));
+      const r = await previewDuplicates(db, volunteer, input({ headName: "Only There", phone: "76 444 333", area: "Tyre", members: [] }));
+      expect(r).toEqual({ status: 200, matches: [] });
     });
   });
 
