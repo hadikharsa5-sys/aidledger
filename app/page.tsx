@@ -1,9 +1,10 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
-import { can, type Permission } from "@/lib/permissions";
+import { can } from "@/lib/permissions";
 import { listRounds } from "@/lib/rounds";
 import { requireActor } from "@/lib/session";
+import { homeLinks } from "./home-links";
 import { buttonClass, formatDate, PageHeader, secondaryButtonClass } from "./rounds/ui";
 
 // Home page after login: the open rounds, and links to the pages this role can use.
@@ -15,19 +16,11 @@ export default function Home() {
   );
 }
 
-const LINKS: { href: string; title: string; text: string; permission?: Permission }[] = [
-  { href: "/rounds", title: "Distribution rounds", text: "See rounds, their items and who has collected." },
-  { href: "/households/new", title: "Register a household", text: "Add a family with consent and print its card.", permission: "household.register" },
-  { href: "/rounds/new", title: "New round", text: "Plan a distribution: date, place, items and who is eligible.", permission: "round.manage" },
-  { href: "/duplicates", title: "Possible duplicates", text: "Review households that may be registered twice.", permission: "duplicate.review" },
-  { href: "/audit", title: "Audit log", text: "Who changed what, and when.", permission: "audit.view" },
-];
-
 async function HomeContent() {
   const actor = await requireActor();
   const open = (await listRounds(prisma, actor)).filter((r) => r.status === "OPEN");
   const canScan = can(actor.role, "pickup.record");
-  const links = LINKS.filter((l) => !l.permission || can(actor.role, l.permission));
+  const links = homeLinks(actor.role);
 
   return (
     <main className="mx-auto w-full max-w-4xl px-4 py-8">
