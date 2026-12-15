@@ -46,16 +46,21 @@ async function familyCodes(count: number, offset = 0) {
   return rows.map((r) => r.code);
 }
 
-/** Each volunteer gets their own browser context (cookies, storage), like their own phone. */
+/**
+ * Each volunteer gets their own browser context (cookies, storage), like their own phone.
+ * They log in one after the other: 20 password checks at once (bcrypt is slow on
+ * purpose) can take longer than the login's 5 s timeout on a slower machine, and
+ * logging in isn't what S2 tests. Confirming the pickup stays fully parallel.
+ */
 async function sessionsFor(browser: Browser, users: LoginUser[]) {
-  return Promise.all(
-    users.map(async (user) => {
-      const context = await browser.newContext();
-      const page = await context.newPage();
-      await logIn(page, user);
-      return { user, context, page };
-    })
-  );
+  const sessions = [];
+  for (const user of users) {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await logIn(page, user);
+    sessions.push({ user, context, page });
+  }
+  return sessions;
 }
 
 async function checkCard(page: Page, code: string) {
