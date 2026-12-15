@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect } from "react";
 import { clearOfflineData } from "@/lib/offline-cache";
+import { inputClass, labelClass, primaryButton } from "../households/ui";
 import { login } from "./actions";
 
 export function LoginForm({ callbackUrl }: { callbackUrl: string }) {
@@ -14,9 +15,9 @@ export function LoginForm({ callbackUrl }: { callbackUrl: string }) {
   }, []);
 
   return (
-    <form action={action} className="flex flex-col gap-4">
+    <form action={action} className="flex flex-col gap-5">
       <input type="hidden" name="callbackUrl" value={callbackUrl} />
-      <label className="flex flex-col gap-1 text-sm font-medium">
+      <label className={labelClass}>
         Email
         <input
           name="email"
@@ -24,28 +25,28 @@ export function LoginForm({ callbackUrl }: { callbackUrl: string }) {
           autoComplete="username"
           defaultValue={state?.email}
           required
-          className="rounded-md border border-zinc-300 px-3 py-2 text-base font-normal"
+          className={inputClass}
         />
       </label>
-      <label className="flex flex-col gap-1 text-sm font-medium">
+      <label className={labelClass}>
         Password
         <input
           name="password"
           type="password"
           autoComplete="current-password"
           required
-          className="rounded-md border border-zinc-300 px-3 py-2 text-base font-normal"
+          className={inputClass}
         />
       </label>
       {state?.error && (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="rounded-md bg-danger-subtle px-4 py-3 text-sm text-danger">
           {state.error}
         </p>
       )}
       <button
         type="submit"
         disabled={pending}
-        className="rounded-md bg-zinc-900 px-4 py-2 font-medium text-white disabled:opacity-60"
+        className={primaryButton}
       >
         {pending ? "Logging in…" : "Log in"}
       </button>

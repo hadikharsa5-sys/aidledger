@@ -19,7 +19,7 @@ const REASON: Record<string, string> = {
 export function SyncConflictsAlert({ open }: { open: number }) {
   if (open === 0) return null;
   return (
-    <a href="#sync-conflicts" className="mb-6 block rounded-md border-2 border-red-800 bg-red-50 px-4 py-3 font-semibold text-red-950">
+    <a href="#sync-conflicts" className="mb-6 block rounded-md border border-danger/30 bg-danger-subtle px-4 py-3 font-semibold text-danger">
       ! {open} offline {open === 1 ? "pickup needs" : "pickups need"} review: see Sync conflicts below
     </a>
   );
@@ -29,22 +29,22 @@ export function SyncConflicts({ roundId, conflicts, canResolve }: { roundId: str
   if (conflicts.length === 0) return null;
   return (
     <section id="sync-conflicts" className="mt-8">
-      <h2 className="mb-1 font-semibold">
+      <h2 className="mb-1 text-lg font-semibold">
         Sync conflicts: <span className="tabular-nums">{conflicts.filter((c) => !c.resolved).length}</span> open
       </h2>
-      <p className="mb-3 text-sm text-zinc-600">
+      <p className="mb-3 text-sm text-ink-2">
         Pickups recorded on a phone with no signal that couldn&apos;t be recorded when they synced. The items were handed over, so check
         what happened, void a pickup if one was wrong, then mark the conflict resolved with a note.
       </p>
       <ul className="grid gap-3">
         {conflicts.map((c) => (
-          <li key={c.id} className={`rounded-md border p-4 text-sm ${c.resolved ? "border-zinc-200 text-zinc-600" : "border-red-800"}`}>
+          <li key={c.id} className={`rounded-lg border bg-surface p-4 text-sm ${c.resolved ? "border-line text-ink-2" : "border-danger/40"}`}>
             <p className="font-semibold">
               {c.household ? <bdi>{c.household.headName}</bdi> : "Unknown card"} · <span className="font-mono">{c.householdCode}</span>
             </p>
-            <p className={c.resolved ? "" : "font-medium text-red-800"}>{REASON[c.reason] ?? c.reason}</p>
+            <p className={c.resolved ? "" : "font-medium text-danger"}>{REASON[c.reason] ?? c.reason}</p>
             <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5">
-              <dt className="text-zinc-600">Offline pickup</dt>
+              <dt className="text-ink-2">Offline pickup</dt>
               <dd>
                 {formatDateTime(c.recordedAt)} by {c.volunteer}
                 {c.point && `, ${c.point}`}
@@ -52,20 +52,20 @@ export function SyncConflicts({ roundId, conflicts, canResolve }: { roundId: str
               </dd>
               {c.existing && (
                 <>
-                  <dt className="text-zinc-600">Recorded pickup</dt>
+                  <dt className="text-ink-2">Recorded pickup</dt>
                   <dd>
                     {formatDateTime(c.existing.at)} by {c.existing.volunteer}
                     {c.existing.point && `, ${c.existing.point}`}
                   </dd>
                 </>
               )}
-              <dt className="text-zinc-600">Synced</dt>
+              <dt className="text-ink-2">Synced</dt>
               <dd>
                 {formatDateTime(c.syncedAt)} from phone <span className="font-mono text-xs">{c.deviceId.slice(0, 8)}</span>
               </dd>
               {c.resolved && (
                 <>
-                  <dt className="text-zinc-600">Resolved</dt>
+                  <dt className="text-ink-2">Resolved</dt>
                   <dd>
                     {formatDateTime(c.resolved.at)} by {c.resolved.by}: {c.resolved.note}
                   </dd>

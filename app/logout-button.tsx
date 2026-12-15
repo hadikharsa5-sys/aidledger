@@ -1,5 +1,6 @@
 "use client";
 
+import { LogOut } from "lucide-react";
 import { listQueue } from "@/lib/pickup-queue";
 import { logout } from "./login/actions";
 
@@ -25,8 +26,8 @@ export function LogoutButton({ userId }: { userId: string }) {
         await logout();
       }}
     >
-      <button type="submit" className="rounded-md border border-zinc-300 px-3 py-1 font-medium">
-        Log out
+      <button type="submit" aria-label="Log out" title="Log out" className="rounded-md p-2 text-ink-2 hover:bg-line hover:text-ink">
+        <LogOut className="size-[18px]" aria-hidden />
       </button>
     </form>
   );

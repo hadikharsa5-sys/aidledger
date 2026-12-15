@@ -1,22 +1,16 @@
-import Link from "next/link";
 import type { RoundStatus, VulnerabilityFlag } from "@/generated/prisma/client";
+import { Badge, type Tone } from "../ui";
+
+export { buttonClass, PageHeader, secondaryButtonClass } from "../ui";
 
 // Small shared pieces for the round pages.
 
 export const STATUS_LABEL: Record<RoundStatus, string> = { DRAFT: "Draft", OPEN: "Open", CLOSED: "Closed" };
 
-const STATUS_STYLE: Record<RoundStatus, string> = {
-  DRAFT: "bg-zinc-100 text-zinc-800 border-zinc-300",
-  OPEN: "bg-green-50 text-green-800 border-green-300",
-  CLOSED: "bg-zinc-800 text-white border-zinc-800",
-};
+const STATUS_TONE: Record<RoundStatus, Tone> = { DRAFT: "neutral", OPEN: "success", CLOSED: "info" };
 
 export function StatusBadge({ status }: { status: RoundStatus }) {
-  return (
-    <span className={`inline-block rounded-full border px-2.5 py-0.5 text-xs font-semibold ${STATUS_STYLE[status]}`}>
-      {STATUS_LABEL[status]}
-    </span>
-  );
+  return <Badge tone={STATUS_TONE[status]}>{STATUS_LABEL[status]}</Badge>;
 }
 
 export const FLAG_LABEL: Record<VulnerabilityFlag, string> = {
@@ -43,29 +37,10 @@ export function formatDateTime(d: Date) {
   }).format(d);
 }
 
-export function PageHeader({ title, back, children }: { title: string; back?: { href: string; label: string }; children?: React.ReactNode }) {
-  return (
-    <div className="mb-6">
-      {back && (
-        <Link href={back.href} className="text-sm text-zinc-600 hover:underline">
-          ← {back.label}
-        </Link>
-      )}
-      <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">{title}</h1>
-        <div className="flex flex-wrap items-center gap-2">{children}</div>
-      </div>
-    </div>
-  );
-}
-
-export const buttonClass = "inline-block rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-60";
-export const secondaryButtonClass = "inline-block rounded-md border border-zinc-300 px-4 py-2 text-sm font-medium";
-
 /** Shown when a round's saved eligibility rules can't be read. Nobody is treated as eligible until they are fixed. */
 export function RulesUnreadable({ error, canFix }: { error: string; canFix: boolean }) {
   return (
-    <div role="alert" className="mb-6 rounded-md border-2 border-red-800 bg-red-50 p-4 text-sm text-red-950 dark:bg-red-950 dark:text-red-50">
+    <div role="alert" className="mb-6 rounded-md border border-danger/30 bg-danger-subtle p-4 text-sm text-danger">
       <p className="font-semibold">This round&apos;s eligibility rules can&apos;t be read.</p>
       <p className="mt-1">
         Nobody is treated as eligible until they are fixed: the expected list is empty and pickups are refused.

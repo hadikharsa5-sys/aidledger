@@ -7,10 +7,11 @@ import { requireActor } from "@/lib/session";
 import { registerHouseholdAction } from "../actions";
 import { RegistrationForm } from "../registration-form";
 import { PageHeader } from "../ui";
+import { Loading } from "../../ui";
 
 export default function NewHouseholdPage() {
   return (
-    <Suspense fallback={<p className="mx-auto w-full max-w-md px-4 py-8 text-zinc-600">Loading…</p>}>
+    <Suspense fallback={<Loading />}>
       <NewHouseholdPageContent />
     </Suspense>
   );
@@ -20,9 +21,9 @@ async function NewHouseholdPageContent() {
   const actor = await requireActor();
   if (authorize(actor, "household.register")) {
     return (
-      <main className="mx-auto w-full max-w-md px-4 py-6">
+      <main className="mx-auto w-full max-w-md px-4 py-6 md:py-10">
         <PageHeader title="New household" />
-        <p className="text-zinc-700">You don&apos;t have permission to register households.</p>
+        <p className="text-ink-2">You don&apos;t have permission to register households.</p>
       </main>
     );
   }
@@ -30,7 +31,7 @@ async function NewHouseholdPageContent() {
   const text = CONSENT_TEXT[CURRENT_CONSENT_VERSION];
 
   return (
-    <main className="mx-auto w-full max-w-md px-4 py-6">
+    <main className="mx-auto w-full max-w-md px-4 py-6 md:py-10">
       <PageHeader title="New household" subtitle="Registration needs a connection" />
       <RegistrationForm
         action={registerHouseholdAction}

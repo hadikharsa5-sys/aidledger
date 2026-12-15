@@ -20,7 +20,7 @@ export function ResolveConflictButton({ conflictId, roundId }: { conflictId: str
 
   if (!open) {
     return (
-      <button type="button" onClick={() => setOpen(true)} className="mt-3 rounded-md border border-zinc-900 px-3 py-1 text-sm font-semibold">
+      <button type="button" onClick={() => setOpen(true)} className="mt-3 rounded-md border border-line-strong px-3 py-1 text-sm font-semibold">
         Mark resolved
       </button>
     );
@@ -46,16 +46,16 @@ export function ResolveConflictButton({ conflictId, roundId }: { conflictId: str
           rows={2}
           autoFocus
           placeholder="e.g. Voided the table 1 pickup; it was a mis-scan"
-          className="rounded-md border border-zinc-300 px-2 py-1.5 text-base"
+          className="rounded-md border border-line px-2 py-1.5 text-base"
         />
       </label>
       {error && (
-        <p role="alert" className="font-medium text-red-800">
+        <p role="alert" className="font-medium text-danger">
           {error}
         </p>
       )}
       <div className="flex gap-2">
-        <button type="button" onClick={submit} disabled={pending} className="rounded-md bg-zinc-900 px-3 py-1.5 font-semibold text-white disabled:opacity-60">
+        <button type="button" onClick={submit} disabled={pending} className="rounded-md bg-brand px-3 py-1.5 font-semibold text-white disabled:opacity-60">
           {pending ? "Saving…" : "Save"}
         </button>
         <button
@@ -65,7 +65,7 @@ export function ResolveConflictButton({ conflictId, roundId }: { conflictId: str
             setError(null);
           }}
           disabled={pending}
-          className="rounded-md border border-zinc-300 px-3 py-1.5 font-medium"
+          className="rounded-md border border-line px-3 py-1.5 font-medium"
         >
           Cancel
         </button>
