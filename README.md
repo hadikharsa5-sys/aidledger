@@ -78,6 +78,8 @@ Playwright tests live in `e2e/` and drive the real app in Chromium (MH-09).
   It is created if missing, migrated and seeded before every run, so your dev data is never touched.
 - Log in with the fixture: `import { test } from "./fixtures"`, then `await loginAs("COORDINATOR")` inside a test
   (`ADMIN`, `COORDINATOR` or `VOLUNTEER`, the demo users from the seed).
+- `e2e/s2-parallel-pickups.spec.ts` is the S2 test (MH-19): 20 volunteer sessions confirm the same family at once,
+  100 times (about 2 minutes), plus two offline phones syncing the same family. `S2_RUNS=5` runs fewer locally.
 - CI runs them in a separate `e2e` job; on failure the HTML report is attached to the run as `playwright-report`.
 
 ## Permissions

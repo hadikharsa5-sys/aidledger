@@ -44,10 +44,27 @@ export type PickupResult =
 export async function recordPickup(
   db: PrismaClient,
   actor: Actor,
-  input: { roundId: string; householdCode: string; point?: string | null; proxy?: Proxy | null }
+  input: {
+    roundId: string;
+    householdCode: string;
+    point?: string | null;
+    proxy?: Proxy | null;
+    // MR-19: set by the phone. clientId makes a pickup sent twice record once;
+    // recordedAt is when it happened on a phone with no signal.
+    clientId?: string | null;
+    deviceId?: string | null;
+    recordedAt?: Date | null;
+  }
 ): Promise<PickupResult> {
   const denied = authorize(actor, "pickup.record");
   if (denied) return denied;
+
+  // Already recorded under this id (a retry after a dropped signal): same answer again.
+  const clientId = input.clientId?.trim() || null;
+  if (clientId) {
+    const done = await findByClientId(db, actor, clientId);
+    if (done) return done;
+  }
 
   const proxy = input.proxy ? normaliseProxy(input.proxy) : null;
   if (input.proxy && !proxy) return { status: 400, error: "proxy_incomplete" };
@@ -105,6 +122,9 @@ export async function recordPickup(
           proxyName: proxy?.name ?? null,
           proxyRelation: proxy?.relation ?? null,
           proxyIdOrNote: proxy?.idOrNote ?? null,
+          clientId,
+          deviceId: input.deviceId?.trim().slice(0, 100) || null,
+          ...(input.recordedAt ? { recordedAt: input.recordedAt } : {}),
         },
       });
       await writeAudit(tx, actor, {
@@ -119,6 +139,11 @@ export async function recordPickup(
     return { status: 201, pickupId: pickup.id, householdId: household.id };
   } catch (err) {
     if (!(err instanceof Prisma.PrismaClientKnownRequestError) || err.code !== "P2002") throw err;
+    // The same phone pickup arriving twice at the same moment: the other request recorded it.
+    if (clientId) {
+      const done = await findByClientId(db, actor, clientId);
+      if (done) return done;
+    }
     // Lost the race, or a genuine second visit: say who got there first.
     const existing = await db.pickup.findFirst({
       where: { roundId: round.id, householdId: household.id, voidedAt: null },
@@ -144,6 +169,19 @@ function normaliseProxy(p: Proxy): Proxy | null {
   const relation = p.relation?.trim();
   const idOrNote = p.idOrNote?.trim();
   return name && relation && idOrNote ? { name, relation, idOrNote } : null;
+}
+
+/**
+ * A pickup this user already recorded under the phone's id (MR-19). Only the
+ * user's own pickups in their own organisation count, so a guessed id tells
+ * nobody anything.
+ */
+async function findByClientId(db: PrismaClient, actor: Actor, clientId: string): Promise<PickupResult | null> {
+  const p = await db.pickup.findFirst({
+    where: { clientId, volunteerId: actor.userId, round: { organisationId: actor.organisationId } },
+    select: { id: true, householdId: true },
+  });
+  return p ? { status: 201, pickupId: p.id, householdId: p.householdId } : null;
 }
 
 export type PickupRow = {

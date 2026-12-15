@@ -7,7 +7,9 @@ import { getExpectedList, getRound } from "@/lib/rounds";
 import { requireActor } from "@/lib/session";
 import { buttonClass, FLAG_LABEL, formatDate, formatDateTime, PageHeader, RulesUnreadable, secondaryButtonClass, StatusBadge } from "../ui";
 import { listPickups } from "@/lib/pickups";
+import { listPickupConflicts } from "@/lib/pickup-sync";
 import { StatusButton } from "./status-button";
+import { SyncConflicts, SyncConflictsAlert } from "./sync-conflicts";
 import { VoidButton } from "./void-button";
 
 // The page reads the session and the database at request time, so with
@@ -30,6 +32,7 @@ async function RoundPageContent({ params }: { params: Promise<{ id: string }> })
   const expected = can(actor.role, "round.viewExpected") ? await getExpectedList(prisma, actor, id) : null;
   const rules = round.eligibility;
   const pickups = can(actor.role, "round.viewExpected") ? await listPickups(prisma, actor, id) : null;
+  const conflicts = can(actor.role, "round.viewExpected") ? await listPickupConflicts(prisma, actor, id) : null;
   // Voiding is only allowed while the round is open (a Closed round's numbers are final).
   const canVoid = can(actor.role, "pickup.void") && round.status === "OPEN";
 
@@ -44,6 +47,11 @@ async function RoundPageContent({ params }: { params: Promise<{ id: string }> })
         )}
         {canManage && round.status === "DRAFT" && <StatusButton roundId={id} to="OPEN" label="Open round" />}
         {canManage && round.status === "OPEN" && <StatusButton roundId={id} to="CLOSED" label="Close round" />}
+        {can(actor.role, "report.view") && round.status !== "DRAFT" && (
+          <Link href={`/rounds/${id}/report`} className={secondaryButtonClass}>
+            Report
+          </Link>
+        )}
         {round.status === "OPEN" && can(actor.role, "pickup.record") && (
           <Link href={`/rounds/${id}/scan`} className={buttonClass}>
             Start scanning
@@ -54,6 +62,8 @@ async function RoundPageContent({ params }: { params: Promise<{ id: string }> })
       {round.eligibilityError && (
         <RulesUnreadable error={round.eligibilityError} canFix={canManage && round.status === "DRAFT"} />
       )}
+
+      {conflicts?.status === 200 && <SyncConflictsAlert open={conflicts.open} />}
 
       <dl className="mb-8 grid gap-4 rounded-md border border-zinc-200 p-4 text-sm sm:grid-cols-4">
         <div>
@@ -137,6 +147,10 @@ async function RoundPageContent({ params }: { params: Promise<{ id: string }> })
             </div>
           )}
         </section>
+      )}
+
+      {conflicts?.status === 200 && (
+        <SyncConflicts roundId={id} conflicts={conflicts.conflicts} canResolve={can(actor.role, "pickup.void")} />
       )}
 
       {pickups?.status === 200 && (

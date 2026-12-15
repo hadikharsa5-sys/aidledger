@@ -6,12 +6,13 @@ import type QrScannerType from "qr-scanner";
 import { lookupCardAction, recordPickupAction, searchHouseholdsAction } from "@/app/pickups/actions";
 import type { Eligibility } from "@/lib/eligibility";
 import { lookupSaved, markCollected, searchSaved } from "@/lib/offline-cache";
+import { getDeviceId, type Conflict } from "@/lib/pickup-queue";
 import type { OfflineRound } from "@/lib/offline-round";
 import type { HouseholdSummary, LookupResult, SearchResult } from "@/lib/pickup-lookup";
 import type { PickupResult, Proxy } from "@/lib/pickups";
 import { FLAG_LABEL } from "../../ui";
 import { VoidButton } from "../void-button";
-import { useSavedRound } from "./saved-round";
+import { useOfflineQueue, useSavedRound, type OfflineQueue } from "./saved-round";
 
 // MR-13 (scan with search fallback) and MR-14 (result screens, proxy pickup),
 // following the MR-08 designs in docs/design/pickup-screens.html.
@@ -19,18 +20,23 @@ import { useSavedRound } from "./saved-round";
 // slow on old phones (MR-09). Scans are ignored while a result is on screen.
 
 type Round = { id: string; name: string; items: { name: string; quantity: number }[]; eligibility: Eligibility };
-type View = { kind: "scan" } | { kind: "search" } | { kind: "result"; result: LookupResult; fromSaved?: boolean };
+type View =
+  | { kind: "scan" }
+  | { kind: "search" }
+  | { kind: "result"; result: LookupResult; fromSaved?: boolean }
+  | { kind: "savedOffline"; name: string };
 
 const POINT_KEY = "aidledger.pickupPoint";
 const SAME_CODE_COOLDOWN_MS = 3000;
 
-export function PickupStation({ round, initialCollected, canVoid }: { round: Round; initialCollected: number; canVoid: boolean }) {
+export function PickupStation({ round, initialCollected, canVoid, userId }: { round: Round; initialCollected: number; canVoid: boolean; userId: string }) {
   const [view, setView] = useState<View>({ kind: "scan" });
   const [collected, setCollected] = useState(initialCollected);
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const last = useRef<{ code: string; at: number }>({ code: "", at: 0 });
   const { saved, online, reload } = useSavedRound(round.id);
+  const queue = useOfflineQueue(userId);
 
   // The table / point is set once per volunteer and remembered on this phone.
   // Kept in a ref (the input is uncontrolled) so restoring it doesn't re-render.
@@ -105,7 +111,8 @@ export function PickupStation({ round, initialCollected, canVoid }: { round: Rou
         </p>
       </header>
 
-      <SavedStatus saved={saved} online={online} />
+      <SavedStatus saved={saved} online={online} queue={queue} />
+      <SyncConflicts conflicts={queue.conflicts} onDismiss={queue.dismissConflicts} />
 
       {/* Kept mounted (only hidden) so the camera doesn't restart for every family. */}
       <section hidden={view.kind !== "scan"} aria-label="Scan a card">
@@ -157,6 +164,12 @@ export function PickupStation({ round, initialCollected, canVoid }: { round: Rou
           }}
           onReplace={(result) => setView({ kind: "result", result })}
           onRelookup={lookup}
+          onSavedOffline={(name) => {
+            reload();
+            setNotice(null);
+            setView({ kind: "savedOffline", name });
+          }}
+          queue={queue}
           canVoid={canVoid}
           onVoided={(code) => {
             setCollected((n) => Math.max(0, n - 1));
@@ -166,6 +179,8 @@ export function PickupStation({ round, initialCollected, canVoid }: { round: Rou
           onSearch={() => setView({ kind: "search" })}
         />
       )}
+
+      {view.kind === "savedOffline" && <SavedOffline name={view.name} onNext={nextFamily} />}
     </main>
   );
 }
@@ -173,7 +188,32 @@ export function PickupStation({ round, initialCollected, canVoid }: { round: Rou
 // ---------------------------------------------------------------------------
 // Working without signal (HK-23)
 
-function SavedStatus({ saved, online }: { saved: OfflineRound | null; online: boolean }) {
+function plural(n: number, one: string, many = `${one}s`) {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+function SavedStatus({ saved, online, queue }: { saved: OfflineRound | null; online: boolean; queue: OfflineQueue }) {
+  if (online && queue.waiting > 0) {
+    return (
+      <div role="status" className="mb-3 rounded-md border-2 border-blue-800 bg-blue-50 px-4 py-3 text-blue-950">
+        <p className="font-semibold">
+          {queue.syncing ? "Sending" : "Waiting to send"} {plural(queue.waiting, "pickup")} saved with no signal
+        </p>
+        <p className="text-sm">
+          {queue.stuck > 0
+            ? `${plural(queue.stuck, "pickup")} couldn't be sent yet. They stay on this phone and are tried again every few seconds. If this lasts, tell the coordinator.`
+            : "They stay on this phone until the server has them. Keep the app open if you can."}
+        </p>
+      </div>
+    );
+  }
+  if (online && queue.synced) {
+    return (
+      <p role="status" className="mb-3 rounded-md bg-green-800 px-4 py-2 font-semibold text-white">
+        ● Back online · {plural(queue.synced.count, "pickup")} synced
+      </p>
+    );
+  }
   if (online) {
     if (!saved) return null;
     return (
@@ -184,13 +224,80 @@ function SavedStatus({ saved, online }: { saved: OfflineRound | null; online: bo
   }
   return (
     <div role="status" className="mb-3 rounded-md border-2 border-orange-800 bg-orange-50 px-4 py-3 text-orange-950">
-      <p className="font-semibold">No signal</p>
+      <p className="flex justify-between gap-2 font-semibold">
+        <span>
+          <span aria-hidden="true">⚠ </span>
+          <span>No signal</span>
+        </span>
+        {queue.waiting > 0 && <span>{plural(queue.waiting, "pickup")} not yet synced</span>}
+      </p>
       <p className="text-sm">
         {saved
-          ? `Cards are checked against the list saved ${formatWhen(new Date(saved.savedAt))}. Pickups can't be recorded until the signal is back.`
+          ? `Cards are checked against the list saved ${formatWhen(new Date(saved.savedAt))}. Pickups made on other phones since then don't show. Pickups you confirm are saved on this phone and sent when the signal is back.`
           : "This round's list isn't saved on this phone, so cards can't be checked until the signal is back."}
       </p>
     </div>
+  );
+}
+
+/** MR-19: what happened to an offline pickup the server couldn't record. Shown once. */
+function conflictText(c: Conflict) {
+  const who = c.householdName;
+  switch (c.reason) {
+    case "already_collected":
+      return c.existing
+        ? `${who} had already collected at ${formatWhen(c.existing.at)} (${c.existing.volunteer}) on another phone.`
+        : `${who} had already collected on another phone.`;
+    case "round_not_open":
+      return `The round was closed before ${who}'s pickup reached the server.`;
+    case "not_eligible":
+      return `${who} is not eligible for this round (the list on the phone was out of date).`;
+    case "household_merged":
+    case "household_inactive":
+      return `${who}'s record changed while the phone had no signal.`;
+    case "household_not_found":
+      return `The card ${who} isn't registered.`;
+    default:
+      return `${who}'s pickup couldn't be recorded.`;
+  }
+}
+
+function SyncConflicts({ conflicts, onDismiss }: { conflicts: Conflict[]; onDismiss: () => void }) {
+  if (!conflicts.length) return null;
+  return (
+    <div role="alert" className="mb-3 rounded-md border-2 border-red-800 bg-red-50 px-4 py-3 text-red-950">
+      <p className="font-semibold">Sync conflict: {plural(conflicts.length, "pickup needs", "pickups need")} the coordinator</p>
+      <ul className="mt-1 list-disc pl-5 text-sm">
+        {conflicts.map((c) => (
+          <li key={c.clientId}>
+            <bdi>{conflictText(c)}</bdi> Your pickup was kept and flagged.
+          </li>
+        ))}
+      </ul>
+      <button type="button" onClick={onDismiss} className="mt-2 rounded-md border border-red-800 px-3 py-1 text-sm font-semibold">
+        OK
+      </button>
+    </div>
+  );
+}
+
+/** MR-19: blue, not green, because the server hasn't confirmed it yet. */
+function SavedOffline({ name, onNext }: { name: string; onNext: () => void }) {
+  return (
+    <section className="flex flex-1 flex-col">
+      <Banner tone="blue" icon="⇅" title="Saved offline" line="Not yet confirmed. It will sync when the signal returns." />
+      <p className="mt-4 text-2xl font-semibold">
+        <bdi>{name}</bdi>
+      </p>
+      <p className="mt-2 text-zinc-700 dark:text-zinc-300">
+        If this family already collected on another phone, the coordinator is told after the sync. Nothing is lost if the app is closed.
+      </p>
+      <div className="mt-auto grid gap-2 pt-6">
+        <button type="button" onClick={onNext} className="w-full rounded-lg bg-zinc-900 px-4 py-4 text-xl font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900">
+          Next family
+        </button>
+      </div>
+    </section>
   );
 }
 
@@ -446,8 +553,8 @@ function reasonText(result: Extract<LookupResult, { state: "not_eligible" }>, ru
   }
 }
 
-function Banner({ tone, icon, title, line }: { tone: "green" | "red" | "orange"; icon: string; title: string; line: string }) {
-  const cls = { green: "bg-green-800", red: "bg-red-800", orange: "bg-orange-800" }[tone];
+function Banner({ tone, icon, title, line }: { tone: "green" | "red" | "orange" | "blue"; icon: string; title: string; line: string }) {
+  const cls = { green: "bg-green-800", red: "bg-red-800", orange: "bg-orange-800", blue: "bg-blue-800" }[tone];
   return (
     <div role="alert" className={`${cls} rounded-lg px-5 py-4 text-white`}>
       <p className="text-[30px] font-bold leading-tight">
@@ -482,6 +589,8 @@ function Result({
   onRecorded,
   onReplace,
   onRelookup,
+  onSavedOffline,
+  queue,
   canVoid,
   onVoided,
   onNext,
@@ -494,6 +603,8 @@ function Result({
   onRecorded: (name: string) => void;
   onReplace: (r: LookupResult) => void;
   onRelookup: (code: string) => void;
+  onSavedOffline: (name: string) => void;
+  queue: OfflineQueue;
   canVoid: boolean;
   onVoided: (code: string) => void;
   onNext: () => void;
@@ -512,7 +623,19 @@ function Result({
 
   switch (result.state) {
     case "eligible":
-      return <Eligible round={round} household={result.household} getPoint={getPoint} onRecorded={onRecorded} onReplace={onReplace} onRelookup={onRelookup} onCancel={onNext} />;
+      return (
+        <Eligible
+          round={round}
+          household={result.household}
+          getPoint={getPoint}
+          onRecorded={onRecorded}
+          onReplace={onReplace}
+          onRelookup={onRelookup}
+          onSavedOffline={onSavedOffline}
+          queue={queue}
+          onCancel={onNext}
+        />
+      );
     case "collected": {
       const e = result.existing;
       return (
@@ -615,6 +738,8 @@ function Eligible({
   onRecorded,
   onReplace,
   onRelookup,
+  onSavedOffline,
+  queue,
   onCancel,
 }: {
   round: Round;
@@ -623,8 +748,13 @@ function Eligible({
   onRecorded: (name: string) => void;
   onReplace: (r: LookupResult) => void;
   onRelookup: (code: string) => void;
+  onSavedOffline: (name: string) => void;
+  queue: OfflineQueue;
   onCancel: () => void;
 }) {
+  // One id per hand-over (MR-19): if the answer is lost and the pickup goes to
+  // the offline queue, the server still records it only once.
+  const [clientId] = useState(() => crypto.randomUUID());
   const [useProxy, setUseProxy] = useState(false);
   const [proxy, setProxy] = useState<Proxy>({ name: "", relation: "", idOrNote: "" });
   const [error, setError] = useState<string | null>(null);
@@ -640,15 +770,31 @@ function Eligible({
     setError(null);
     startTransition(async () => {
       const point = getPoint().trim() || null;
+      const proxyGiven = useProxy ? proxy : null;
       let res: PickupResult;
       try {
-        res = await recordPickupAction({ roundId: round.id, householdCode: household.code, point, proxy: useProxy ? proxy : null });
+        res = await recordPickupAction({ roundId: round.id, householdCode: household.code, point, proxy: proxyGiven, clientId, deviceId: getDeviceId() });
       } catch {
-        return setError("No signal: the pickup was not saved. Try again when the signal is back.");
+        // No signal (MR-19): keep the pickup on the phone and send it later.
+        try {
+          await queue.add({
+            clientId,
+            roundId: round.id,
+            householdCode: household.code,
+            householdName: household.headName,
+            recordedAt: new Date().toISOString(),
+            point,
+            proxy: proxyGiven,
+          });
+        } catch {
+          return setError("No signal, and this phone couldn't save the pickup. Do not hand over yet: try again in a moment.");
+        }
+        await markCollected(round.id, household.code, { point, proxy: proxyGiven }, "You (not yet synced)").catch(() => {});
+        return onSavedOffline(household.headName);
       }
       switch (res.status) {
         case 201:
-          await markCollected(round.id, household.code, { point, proxy: useProxy ? proxy : null }).catch(() => {});
+          await markCollected(round.id, household.code, { point, proxy: proxyGiven }).catch(() => {});
           return onRecorded(household.headName);
         case 409:
           // Someone else confirmed this family a moment ago: show their pickup.

@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { auth } from "@/auth";
-import { logout } from "./login/actions";
+import { LogoutButton } from "./logout-button";
 
 const ROLE_LABELS = { ADMIN: "Admin", MANAGER: "Manager", COORDINATOR: "Coordinator", VOLUNTEER: "Volunteer" };
 
@@ -14,11 +14,7 @@ export async function UserMenu() {
       <span>
         {session.user.name} · {ROLE_LABELS[session.user.role]}
       </span>
-      <form action={logout}>
-        <button type="submit" className="rounded-md border border-zinc-300 px-3 py-1 font-medium">
-          Log out
-        </button>
-      </form>
+      <LogoutButton userId={session.user.id} />
     </header>
   );
 }
