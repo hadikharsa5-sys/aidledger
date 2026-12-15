@@ -60,6 +60,33 @@ test("someone else can log in on the same browser after a logout", async ({ page
   await expect(page.getByRole("link", { name: "Audit log" })).toHaveCount(0);
 });
 
+test("another website can't log you out", async ({ page, loginAs }) => {
+  await loginAs("COORDINATOR");
+  const res = await page.request.post("/logout", { headers: { Origin: "https://evil.example" }, maxRedirects: 0 });
+  expect(res.status()).toBe(403);
+  await page.goto("/rounds");
+  await expect(page).toHaveURL("/rounds");
+  await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
+});
+
+test("logging out with no signal says so and keeps the page", async ({ page, loginAs }) => {
+  await loginAs("VOLUNTEER");
+  let message = "";
+  page.on("dialog", async (dialog) => {
+    message = dialog.message();
+    await dialog.accept();
+  });
+  await page.context().setOffline(true);
+  await page.getByRole("button", { name: "Log out" }).click();
+  await expect.poll(() => message).toContain("No signal");
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("heading", { name: "Home" })).toBeVisible();
+
+  await page.context().setOffline(false);
+  await page.getByRole("button", { name: "Log out" }).click();
+  await expect(page).toHaveURL(/\/login$/);
+});
+
 test("a signed-out visitor is sent to the login page", async ({ page }) => {
   for (const path of PAGES) {
     await page.goto(path);
