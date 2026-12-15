@@ -125,7 +125,8 @@ test("AH-13: a likely duplicate shows a warning, and the volunteer can still sav
   // Volunteers never see the other family's phone (HK-16), and the phone
   // isn't used to match for them, so it can't be used to look a number up.
   await expect(page.getByText("Same phone")).toHaveCount(0);
-  await expect(page.getByText(phone)).toHaveCount(0);
+  // Not as a plain substring: the family names hold the same timestamp digits.
+  await expect(page.getByText(new RegExp(`(^|\\D)${phone}(\\D|$)`))).toHaveCount(0);
   expect(await householdCount(second)).toBe(0);
 
   await page.getByRole("button", { name: "Save anyway, send for review" }).click();
