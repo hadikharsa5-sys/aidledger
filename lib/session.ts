@@ -23,10 +23,10 @@ export async function requireActor(): Promise<Actor> {
 }
 
 /** For the header: who is signed in, with the name and role as they are now in the database (KAN-61). */
-export async function currentUser(): Promise<{ id: string; name: string; role: Actor["role"] } | null> {
+export async function currentUser(): Promise<{ id: string; name: string; role: Actor["role"]; organisationId: string } | null> {
   const session = await auth();
   const id = session?.user?.id;
   if (!id) return null;
-  const user = await prisma.user.findUnique({ where: { id }, select: { name: true, role: true, active: true } });
-  return user?.active ? { id, name: user.name, role: user.role } : null;
+  const user = await prisma.user.findUnique({ where: { id }, select: { name: true, role: true, organisationId: true, active: true } });
+  return user?.active ? { id, name: user.name, role: user.role, organisationId: user.organisationId } : null;
 }

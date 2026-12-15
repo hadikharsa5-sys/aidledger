@@ -14,6 +14,16 @@ const MERGE_STATUSES = ["OPEN", "MERGED", "DISMISSED"] as const;
 export type QueueTab = "open" | "merged" | "dismissed";
 
 const inOrg = (organisationId: string) => ({ householdA: { organisationId }, householdB: { organisationId } });
+const bothActive = (organisationId: string) => ({
+  householdA: { organisationId, status: "ACTIVE" as const },
+  householdB: { organisationId, status: "ACTIVE" as const },
+});
+
+/** How many pairs wait for review, for the navigation badge. Null for roles that can't review. */
+export async function countOpenCandidates(db: PrismaClient, actor: Actor): Promise<number | null> {
+  if (authorize(actor, "duplicate.review")) return null;
+  return db.duplicateCandidate.count({ where: { status: "OPEN", ...bothActive(actor.organisationId) } });
+}
 
 /** The queue: highest score first. Open pairs whose households are no longer both active are hidden. */
 export async function listCandidates(db: PrismaClient, actor: Actor, tab: QueueTab = "open") {
@@ -24,7 +34,7 @@ export async function listCandidates(db: PrismaClient, actor: Actor, tab: QueueT
   const where: Prisma.DuplicateCandidateWhereInput = {
     ...inOrg(actor.organisationId),
     status,
-    ...(status === "OPEN" ? { householdA: { organisationId: actor.organisationId, status: "ACTIVE" }, householdB: { organisationId: actor.organisationId, status: "ACTIVE" } } : {}),
+    ...(status === "OPEN" ? bothActive(actor.organisationId) : {}),
   };
   const [rows, counts] = await Promise.all([
     db.duplicateCandidate.findMany({
@@ -43,7 +53,7 @@ export async function listCandidates(db: PrismaClient, actor: Actor, tab: QueueT
           where: {
             ...inOrg(actor.organisationId),
             status: s,
-            ...(s === "OPEN" ? { householdA: { organisationId: actor.organisationId, status: "ACTIVE" }, householdB: { organisationId: actor.organisationId, status: "ACTIVE" } } : {}),
+            ...(s === "OPEN" ? bothActive(actor.organisationId) : {}),
           },
         })
       )
