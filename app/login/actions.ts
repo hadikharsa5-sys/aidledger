@@ -1,7 +1,7 @@
 "use server";
 
 import { AuthError } from "next-auth";
-import { signIn, signOut } from "@/auth";
+import { signIn } from "@/auth";
 import { isLocalPath } from "@/auth.config";
 
 export type LoginState = { error: string; email: string } | undefined;
@@ -20,8 +20,4 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
     if (err instanceof AuthError) return { error: "Wrong email or password.", email };
     throw err;
   }
-}
-
-export async function logout() {
-  await signOut({ redirectTo: "/login" });
 }
