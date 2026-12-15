@@ -122,8 +122,9 @@ test("AH-13: a likely duplicate shows a warning, and the volunteer can still sav
 
   await expect(page.getByRole("heading", { name: "Possible duplicate" })).toBeVisible();
   await expect(page.getByText(first, { exact: true })).toBeVisible();
-  await expect(page.getByText("Same phone")).toBeVisible();
-  // Volunteers never see the other family's phone (HK-16).
+  // Volunteers never see the other family's phone (HK-16), and the phone
+  // isn't used to match for them, so it can't be used to look a number up.
+  await expect(page.getByText("Same phone")).toHaveCount(0);
   await expect(page.getByText(phone)).toHaveCount(0);
   expect(await householdCount(second)).toBe(0);
 

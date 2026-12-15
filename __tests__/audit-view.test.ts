@@ -112,5 +112,15 @@ describe.skipIf(!TEST_DB)("audit log viewer (AH-19)", () => {
       if (r.status !== 200) throw new Error();
       expect(r.csv).toContain(`"'=HYPERLINK(""http://evil"")"`);
     });
+
+    it("also guards cells that start with a tab or carriage return", async () => {
+      const org = (await makeOrganisation(db)).id;
+      const admin: Actor = { userId: (await makeUser(db, org, "ADMIN")).id, role: "ADMIN", organisationId: org };
+      await db.user.update({ where: { id: admin.userId }, data: { name: "\t=1+1" } });
+      await log(admin, "USER_CREATED", new Date());
+      const r = await exportAuditCsv(db, admin);
+      if (r.status !== 200) throw new Error();
+      expect(r.csv).toContain(`"'\t=1+1"`);
+    });
   });
 });

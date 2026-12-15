@@ -1,13 +1,12 @@
-import { auth } from "@/auth";
 import { exportAuditCsv } from "@/lib/audit-view";
 import { prisma } from "@/lib/db";
+import { currentActor } from "@/lib/session";
 
 // CSV export of the audit log, with the same filters as the page (AH-19). Admins only.
 export async function GET(req: Request) {
   const headers = { "Cache-Control": "no-store" };
-  const session = await auth();
-  if (!session?.user) return new Response("Unauthorised", { status: 401, headers });
-  const actor = { userId: session.user.id, role: session.user.role, organisationId: session.user.organisationId };
+  const actor = await currentActor();
+  if (!actor) return new Response("Unauthorised", { status: 401, headers });
   const q = new URL(req.url).searchParams;
   const result = await exportAuditCsv(prisma, actor, {
     action: q.get("action") ?? undefined,
