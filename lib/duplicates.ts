@@ -14,10 +14,13 @@ import { normalizeName } from "@/lib/normalize";
 
 export const WEIGHTS = { phone: 0.6, name: 0.3, area: 0.1, members: 0.5, size: 0.05 } as const;
 const MAX_SCORE = Object.values(WEIGHTS).reduce((a, b) => a + b, 0);
-// Scores are scaled to 0..1 (1 = every signal matches). 0.29 = 0.45 of the raw
-// weights: a shared phone alone, or the same name in the same area with the
-// same household size, is enough to send a pair for review.
-export const THRESHOLD = 0.29;
+// Scores are scaled to 0..1 (1 = every signal matches). A shared phone alone
+// (0.39), or the same name in the same area with the same household size
+// (0.29), is enough to send a pair for review.
+// Tuned with the S1 run (MH-12, docs/s1-threshold.md): on the seed the weakest
+// real duplicates score 0.29 and the highest non-duplicate 0.19, so 0.24 sits
+// in the middle of that gap instead of on the edge of it.
+export const THRESHOLD = 0.24;
 export const MIN_NAME_SIMILARITY = 0.5;
 
 export type Reason =

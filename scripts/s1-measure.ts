@@ -3,7 +3,7 @@
 //
 // Reads the MH-08 label file and the DuplicateCandidate table for the Demo NGO,
 // prints recall and false flags, and saves a dated report in reports/s1/.
-// Run `npm run db:seed` first, then duplicate detection (AH-12), then this.
+// Run `npm run db:seed`, then `npm run db:detect` (duplicate detection, AH-12), then this.
 import "dotenv/config";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -55,7 +55,7 @@ async function main() {
       `(target ${S1_TARGET * 100}%: ${result.meetsTarget ? "met" : "NOT met"})`);
     console.log(`False flags: ${result.falseFlags.length}`);
     if (candidates.length === 0) {
-      console.log("No duplicate candidates in the database yet: has duplicate detection (AH-12) run?");
+      console.log("No duplicate candidates in the database yet: has duplicate detection run? Try `npm run db:detect`.");
     }
     console.log(`Report saved to ${file}`);
   } finally {
