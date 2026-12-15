@@ -1,15 +1,15 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { authConfig, isLocalPath, isLoggedOut, LOGGED_OUT_COOKIE, SESSION_IDLE_SECONDS } from "@/auth.config";
+import { authConfig, isLocalPath, LOGGED_OUT_COOKIE, SESSION_IDLE_SECONDS } from "@/auth.config";
 
 type Authorized = Parameters<typeof authConfig.callbacks.authorized>[0];
-const authorized = (pathname: string, loggedIn: boolean, { loginAt = 1000, loggedOutAt }: { loginAt?: number; loggedOutAt?: number } = {}) =>
+const authorized = (pathname: string, loggedIn: boolean, loggedOut = false) =>
   authConfig.callbacks.authorized({
     request: {
       nextUrl: new URL(`http://localhost${pathname}`),
-      cookies: new Map(loggedOutAt === undefined ? [] : [[LOGGED_OUT_COOKIE, { value: String(loggedOutAt) }]]),
+      cookies: new Map(loggedOut ? [[LOGGED_OUT_COOKIE, { value: "1" }]] : []),
     },
-    auth: loggedIn ? { user: { id: "u1" }, expires: "", loginAt } : null,
+    auth: loggedIn ? { user: { id: "u1" }, expires: "" } : null,
   } as unknown as Authorized);
 
 describe("auth config", () => {
@@ -25,12 +25,9 @@ describe("auth config", () => {
     expect(authorized("/rounds", true)).toBe(true);
   });
 
-  it("refuses a session that started before the last logout in this browser", () => {
-    expect(authorized("/", true, { loginAt: 1000, loggedOutAt: 2000 })).toBe(false);
-    expect(authorized("/", true, { loginAt: 3000, loggedOutAt: 2000 })).toBe(true);
-    expect(authorized("/login", true, { loginAt: 1000, loggedOutAt: 2000 })).toBe(true);
-    expect(isLoggedOut(undefined, "2000")).toBe(true);
-    expect(isLoggedOut(1000, undefined)).toBe(false);
+  it("refuses a session while the browser is marked as logged out", () => {
+    expect(authorized("/", true, true)).toBe(false);
+    expect(authorized("/login", true, true)).toBe(true);
   });
 
   it("puts id, role and organisation in the token and the session", () => {
@@ -38,7 +35,7 @@ describe("auth config", () => {
     type JwtArgs = Parameters<typeof authConfig.callbacks.jwt>[0];
     type SessionArgs = Parameters<typeof authConfig.callbacks.session>[0];
     const token = authConfig.callbacks.jwt({ token: {}, user } as unknown as JwtArgs);
-    expect(token).toMatchObject({ sub: "u1", role: "COORDINATOR", organisationId: "org1", loginAt: expect.any(Number) });
+    expect(token).toMatchObject({ sub: "u1", role: "COORDINATOR", organisationId: "org1" });
 
     const session = authConfig.callbacks.session({
       session: { user: { name: "Rana", email: "r@test" }, expires: "" },
