@@ -282,11 +282,19 @@ describe.skipIf(!TEST_DB)("against Postgres", () => {
   describe("previewDuplicates (AH-13)", () => {
     it("warns about a likely duplicate before saving, with name, area and reasons only", async () => {
       await registerHousehold(db, volunteer, input({ headName: "Huda Jaber", phone: "70 555 123", area: "Mina" }));
-      const r = await previewDuplicates(db, volunteer, input({ headName: "Hoda Jabir", phone: "+961 70 555123", area: "Mina" }));
+      const r = await previewDuplicates(db, coordinator, input({ headName: "Hoda Jabir", phone: "+961 70 555123", area: "Mina" }));
       expect(r.status).toBe(200);
       if (r.status !== 200) return;
       expect(r.matches[0]).toEqual({ headName: "Huda Jaber", area: "Mina", registeredAt: expect.any(Date), reasons: expect.arrayContaining(["Same phone"]) });
       expect(Object.keys(r.matches[0]).sort()).toEqual(["area", "headName", "reasons", "registeredAt"]);
+    });
+
+    it("doesn't let a volunteer look up whose phone number it is", async () => {
+      await registerHousehold(db, coordinator, input({ headName: "Phone Owner", phone: "71 222 333", area: "Akkar", members: [] }));
+      const byPhone = input({ headName: "Someone Else", phone: "71 222 333", area: "Zahle", members: [] });
+      expect(await previewDuplicates(db, volunteer, byPhone)).toEqual({ status: 200, matches: [] });
+      const r = await previewDuplicates(db, coordinator, byPhone);
+      expect(r.status === 200 && r.matches.map((m) => m.headName)).toContain("Phone Owner");
     });
 
     it("saves nothing", async () => {

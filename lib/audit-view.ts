@@ -96,20 +96,25 @@ export async function listAudit(db: PrismaClient, actor: Actor, filters: AuditFi
 
 const csvCell = (v: unknown) => {
   const s = v === null || v === undefined ? "" : typeof v === "string" ? v : JSON.stringify(v);
-  // Quote everything; a leading = + - @ is prefixed so spreadsheets don't run it as a formula.
-  return `"${(/^[=+\-@]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
+  // Quote everything; a leading = + - @ tab or CR is prefixed so spreadsheets don't run it as a formula.
+  return `"${(/^[=+\-@\t\r]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
 };
 
-/** Every entry matching the filters as CSV. Admins only. */
+const EXPORT_LIMIT = 50_000;
+
+/** Every entry matching the filters as CSV (newest first, at most 50,000 rows). Admins only. */
 export async function exportAuditCsv(db: PrismaClient, actor: Actor, filters: AuditFilters = {}) {
   if (actor.role !== "ADMIN") return { status: 403 as const, error: "forbidden" as const };
   const rows = await db.auditLog.findMany({
     where: where(actor, filters),
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    take: 50_000,
+    take: EXPORT_LIMIT + 1,
     include: { user: { select: { name: true, role: true } } },
   });
   const header = ["time", "user", "role", "action", "entity", "entity_id", "before", "after"];
-  const lines = rows.map((r) => [r.createdAt.toISOString(), r.user.name, r.user.role, r.action, r.entity, r.entityId, r.before, r.after].map(csvCell).join(","));
+  const truncated = rows.length > EXPORT_LIMIT;
+  const lines = rows.slice(0, EXPORT_LIMIT).map((r) => [r.createdAt.toISOString(), r.user.name, r.user.role, r.action, r.entity, r.entityId, r.before, r.after].map(csvCell).join(","));
+  // Say so in the file when the limit cut it short, rather than dropping rows silently.
+  if (truncated) lines.push(csvCell(`Only the newest ${EXPORT_LIMIT} entries are included. Narrow the dates to export the rest.`));
   return { status: 200 as const, csv: [header.join(","), ...lines].join("\r\n") + "\r\n" };
 }

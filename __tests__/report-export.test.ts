@@ -118,15 +118,17 @@ describe.skipIf(!TEST_DB)("report Excel export", () => {
 
   it("logs one receipt per pickup by household code, with a proxy shown only by relation", () => {
     const [header, ...rows] = sheets.Receipts;
-    expect(header).toEqual(["Household code", "Date and time (Beirut)", "Volunteer", "Collected by", "Point"]);
+    expect(header).toEqual(["Household code", "Date and time (Beirut)", "Collected by", "Point"]);
     expect(rows.map((r) => r[0])).toEqual(report.receipts.map((r) => r.householdCode));
-    expect(rows.map((r) => r[3]).sort()).toEqual(["Household", "Proxy (neighbour)"]);
-    expect(rows.some((r) => r[4] === "طاولة 1")).toBe(true);
+    expect(rows.map((r) => r[2]).sort()).toEqual(["Household", "Proxy (neighbour)"]);
+    expect(rows.some((r) => r[3] === "طاولة 1")).toBe(true);
     expect(rows.every((r) => /^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(String(r[1])))).toBe(true);
   });
 
   it("contains no names, phones, addresses, notes or proxy details of the families", () => {
     for (const value of Object.values(PERSONAL).flat()) expect(xml, value).not.toContain(value);
+    // Nor the volunteers' names: the file can go to donors.
+    expect(xml).not.toContain("Volunteer Export");
     // Phone numbers in any spacing.
     expect(xml.replace(/\s/g, "")).not.toMatch(/7012345|987654/);
   });

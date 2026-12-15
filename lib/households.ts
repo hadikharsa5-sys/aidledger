@@ -10,7 +10,7 @@ import { detectDuplicates, findMatches } from "@/lib/duplicates";
 import { CURRENT_CONSENT_VERSION } from "@/lib/consent";
 import { generateHouseholdCode } from "@/lib/household-code";
 import { normalizeName, normalizePhone } from "@/lib/normalize";
-import { authorize } from "@/lib/permissions";
+import { authorize, can } from "@/lib/permissions";
 import type { Actor } from "@/lib/pickups";
 import { hideRestrictedFields } from "@/lib/visibility";
 
@@ -267,7 +267,9 @@ export async function previewDuplicates(
   const matches = await findMatches(db, {
     organisationId: actor.organisationId,
     headNameNormalized: v.value.headNameNormalized,
-    phoneNormalized: v.value.phoneNormalized,
+    // Volunteers don't see phone numbers (HK-16), so a phone alone must not
+    // tell them whose number it is. Detection after saving still uses it.
+    phoneNormalized: can(actor.role, "household.viewContact") ? v.value.phoneNormalized : null,
     area: v.value.area,
     memberNames: v.value.members.map((m) => m.name),
   });
