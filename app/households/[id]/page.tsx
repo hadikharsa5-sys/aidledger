@@ -18,7 +18,7 @@ export default function HouseholdPage({ params, searchParams }: PageProps<"/hous
 async function HouseholdPageContent({ params, searchParams }: PageProps<"/households/[id]">) {
   const actor = await requireActor();
   const { id } = await params;
-  const { registered } = await searchParams;
+  const { registered, review } = await searchParams;
   const h = await getHousehold(prisma, actor, id);
   if (!h) notFound();
   const printable = canPrintCard(actor, h) && !cardBlockedReason(h);
@@ -30,6 +30,7 @@ async function HouseholdPageContent({ params, searchParams }: PageProps<"/househ
           <div className="mb-2 grid size-14 place-items-center rounded-full bg-white text-3xl font-black text-[#0b6b34]">✓</div>
           <h1 className="text-2xl font-extrabold">Household registered</h1>
           <p className="mt-1 text-lg">Give the family their card</p>
+          {review === "1" && <p className="mt-2 rounded-lg bg-white/15 px-3 py-2 font-semibold">Sent to a coordinator to check for a duplicate</p>}
         </div>
       ) : (
         <PageHeader title="Household" />

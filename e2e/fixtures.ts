@@ -11,9 +11,11 @@ export const DEMO_USERS = {
 } as const;
 export type DemoRole = keyof typeof DEMO_USERS;
 
+export type LoginUser = { email: string; name: string; label: string };
+
 /** Logs in through the real login form and waits until the user menu shows who is signed in. */
-export async function logIn(page: Page, role: DemoRole) {
-  const user = DEMO_USERS[role];
+export async function logIn(page: Page, role: DemoRole | LoginUser) {
+  const user = typeof role === "string" ? DEMO_USERS[role] : role;
   await page.goto("/login");
   await page.getByLabel("Email").fill(user.email);
   await page.getByLabel("Password").fill(DEMO_PASSWORD);

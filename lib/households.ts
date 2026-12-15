@@ -6,7 +6,7 @@ import {
   type VulnerabilityFlag,
 } from "@/generated/prisma/client";
 import { writeAudit } from "@/lib/audit";
-import { detectDuplicates } from "@/lib/duplicates";
+import { detectDuplicates, findMatches } from "@/lib/duplicates";
 import { CURRENT_CONSENT_VERSION } from "@/lib/consent";
 import { generateHouseholdCode } from "@/lib/household-code";
 import { normalizeName, normalizePhone } from "@/lib/normalize";
@@ -244,6 +244,37 @@ export async function registerHousehold(
       throw err;
     }
   }
+}
+
+/** A likely duplicate as a volunteer may see it: name, area, when, and why (HK-16). */
+export type DuplicateWarning = { headName: string; area: string; registeredAt: Date; reasons: string[] };
+
+/**
+ * AH-13: checks a household that is still being filled in against existing
+ * ones, without saving anything. The volunteer sees a warning and can still
+ * save; detection after saving then puts the pair in the review queue.
+ */
+export async function previewDuplicates(
+  db: PrismaClient,
+  actor: Actor,
+  input: RegistrationInput
+): Promise<{ status: 200; matches: DuplicateWarning[] } | { status: 403; error: "forbidden" } | { status: 400; error: "invalid" }> {
+  const denied = authorize(actor, "household.register");
+  if (denied) return denied;
+  const v = validateRegistration(input);
+  if (!v.ok) return { status: 400, error: "invalid" };
+
+  const matches = await findMatches(db, {
+    organisationId: actor.organisationId,
+    headNameNormalized: v.value.headNameNormalized,
+    phoneNormalized: v.value.phoneNormalized,
+    area: v.value.area,
+    memberNames: v.value.members.map((m) => m.name),
+  });
+  return {
+    status: 200,
+    matches: matches.slice(0, 3).map((m) => ({ headName: m.headName, area: m.area, registeredAt: m.createdAt, reasons: m.reasons.map((r) => r.label) })),
+  };
 }
 
 /**
