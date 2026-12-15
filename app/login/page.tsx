@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { auth } from "@/auth";
+import { currentActor } from "@/lib/session";
 import { LoginForm } from "./login-form";
 
 export default function LoginPage({ searchParams }: PageProps<"/login">) {
@@ -19,7 +19,9 @@ async function Login({ searchParams }: Pick<PageProps<"/login">, "searchParams">
   await connection();
   const { callbackUrl } = await searchParams;
   const target = typeof callbackUrl === "string" ? toPath(callbackUrl) : "/";
-  if (await auth()) redirect(target);
+  // Checked against the database: a deactivated user's old cookie must not send
+  // them back into the app (which would send them here again).
+  if (await currentActor()) redirect(target);
   return <LoginForm callbackUrl={target} />;
 }
 
