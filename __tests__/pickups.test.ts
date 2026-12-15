@@ -158,6 +158,41 @@ describe.skipIf(!TEST_DB)("against Postgres", () => {
       const asCoordinator = await recordPickup(db, coordinator, { roundId: r.id, householdCode: hh.code });
       expect(asCoordinator.status === 409 && asCoordinator.existing.proxy).toEqual(proxy);
     });
+
+    it("keeps the proxy's name and ID out of the audit log (KAN-61)", async () => {
+      const r = await round();
+      const hh = await household();
+      const res = await recordPickup(db, volunteer, {
+        roundId: r.id,
+        householdCode: hh.code,
+        proxy: { name: "Rana Haddad", relation: "Neighbour", idOrNote: "ID 99887766" },
+      });
+      if (res.status !== 201) throw new Error("setup failed");
+      const audit = await db.auditLog.findFirstOrThrow({ where: { entityId: res.pickupId, action: "PICKUP_RECORDED" } });
+      expect(audit.after).toMatchObject({ proxy: true });
+      expect(JSON.stringify(audit.after)).not.toMatch(/Rana|Haddad|99887766/);
+    });
+
+    it("cuts text fields to the form's lengths and ignores non-text (KAN-61)", async () => {
+      const r = await round();
+      const hh = await household();
+      const res = await recordPickup(db, volunteer, {
+        roundId: r.id,
+        householdCode: hh.code,
+        point: "T".repeat(5000),
+        proxy: { name: "N".repeat(5000), relation: "R".repeat(5000), idOrNote: "I".repeat(5000) },
+      });
+      if (res.status !== 201) throw new Error("setup failed");
+      const p = await db.pickup.findUniqueOrThrow({ where: { id: res.pickupId } });
+      expect([p.point?.length, p.proxyName?.length, p.proxyRelation?.length, p.proxyIdOrNote?.length]).toEqual([40, 100, 50, 200]);
+
+      const odd = await recordPickup(db, volunteer, {
+        roundId: r.id,
+        householdCode: (await household()).code,
+        proxy: { name: 7, relation: {}, idOrNote: [] } as never,
+      });
+      expect(odd).toEqual({ status: 400, error: "proxy_incomplete" });
+    });
   });
 
   describe("voidPickup (MR-16)", () => {
