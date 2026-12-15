@@ -20,7 +20,7 @@ export async function POST(request: Request) {
   if (fromOtherSite(request)) return new Response("Forbidden", { status: 403 });
   await signOut({ redirect: false });
   // Not httpOnly: the page reads it to tell whether a page restored by Back
-  // belongs to a session that has ended. It holds only a time.
+  // belongs to a session that has ended. It holds nothing secret.
   (await cookies()).set(LOGGED_OUT_COOKIE, String(Date.now()), {
     sameSite: "lax",
     secure: new URL(request.url).protocol === "https:",

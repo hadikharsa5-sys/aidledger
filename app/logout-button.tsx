@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { LogOut } from "lucide-react";
-import { isLoggedOut, LOGGED_OUT_COOKIE } from "@/auth.config";
+import { LOGGED_OUT_COOKIE } from "@/auth.config";
 import { listQueue } from "@/lib/pickup-queue";
 
 // MR-19: pickups confirmed with no signal wait on the phone until they are sent.
@@ -12,11 +12,8 @@ import { listQueue } from "@/lib/pickup-queue";
 const NO_SIGNAL =
   "No signal, so you can't log out right now. Try again when the signal is back. If you leave the phone, you are logged out after 15 minutes without use.";
 
-function loggedOutAt() {
-  return document.cookie
-    .split("; ")
-    .find((c) => c.startsWith(`${LOGGED_OUT_COOKIE}=`))
-    ?.split("=")[1];
+function loggedOut() {
+  return document.cookie.split("; ").some((c) => c.startsWith(`${LOGGED_OUT_COOKIE}=`));
 }
 
 // Back can bring a page out of the browser's back/forward cache without
@@ -26,7 +23,7 @@ async function onPageShow(e: PageTransitionEvent) {
   if (!e.persisted) return;
   try {
     const session = await (await fetch("/api/auth/session", { cache: "no-store" })).json();
-    if (!session?.user || isLoggedOut(session.loginAt, loggedOutAt())) window.location.reload();
+    if (!session?.user || loggedOut()) window.location.reload();
   } catch {}
 }
 

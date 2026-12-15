@@ -1,17 +1,16 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
-import { isLoggedOut, LOGGED_OUT_COOKIE } from "@/auth.config";
+import { LOGGED_OUT_COOKIE } from "@/auth.config";
 import { loadActor } from "@/lib/credentials";
 import { prisma } from "@/lib/db";
 import type { Actor } from "@/lib/pickups";
 
-/** The session, unless it started before the last logout in this browser. */
+/** The session, unless this browser has logged out since it started. */
 async function liveSession() {
   const session = await auth();
-  if (!session) return null;
-  const loggedOutAt = (await cookies()).get(LOGGED_OUT_COOKIE)?.value;
-  return isLoggedOut(session.loginAt, loggedOutAt) ? null : session;
+  if (!session || (await cookies()).has(LOGGED_OUT_COOKIE)) return null;
+  return session;
 }
 
 /**
