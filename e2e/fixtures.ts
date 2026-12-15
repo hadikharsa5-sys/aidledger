@@ -6,6 +6,7 @@ import { test as base, expect, type Page } from "@playwright/test";
 export const DEMO_PASSWORD = "password123";
 export const DEMO_USERS = {
   ADMIN: { email: "admin@aidledger.test", name: "Admin Demo", label: "Admin" },
+  MANAGER: { email: "manager@aidledger.test", name: "Manager Demo", label: "Manager" },
   COORDINATOR: { email: "coordinator@aidledger.test", name: "Coordinator Demo", label: "Coordinator" },
   VOLUNTEER: { email: "volunteer@aidledger.test", name: "Volunteer Demo", label: "Volunteer" },
 } as const;

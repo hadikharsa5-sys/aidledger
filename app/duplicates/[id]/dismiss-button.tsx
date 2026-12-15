@@ -12,7 +12,7 @@ export function DismissButton({ action }: { action: (prev: ReviewState) => Promi
         {pending ? "Saving…" : "Not a duplicate"}
       </button>
       {state?.error && (
-        <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm font-semibold text-red-800">
+        <p role="alert" className="rounded-md bg-danger-subtle px-4 py-3 text-sm font-medium text-danger">
           {state.error}
         </p>
       )}

@@ -1,16 +1,18 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { Plus } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { can } from "@/lib/permissions";
 import { listRounds } from "@/lib/rounds";
 import { requireActor } from "@/lib/session";
 import { buttonClass, formatDate, PageHeader, StatusBadge } from "./ui";
+import { Loading, rowClass, tableWrapClass, thClass } from "../ui";
 
 // The page reads the session and the database at request time, so with
 // Cache Components it streams in behind a Suspense boundary.
 export default function RoundsPage() {
   return (
-    <Suspense fallback={<p className="mx-auto w-full max-w-4xl px-4 py-8 text-zinc-600">Loading…</p>}>
+    <Suspense fallback={<Loading />}>
       <RoundsPageContent />
     </Suspense>
   );
@@ -22,45 +24,46 @@ async function RoundsPageContent() {
   const canManage = can(actor.role, "round.manage");
 
   return (
-    <main className="mx-auto w-full max-w-4xl px-4 py-8">
-      <PageHeader title="Distribution rounds">
+    <main className="mx-auto w-full max-w-6xl px-4 py-6 md:px-8 md:py-8">
+      <PageHeader title="Distribution rounds" subtitle="Every round of your organisation, newest first.">
         {canManage && (
           <Link href="/rounds/new" className={buttonClass}>
+            <Plus className="size-4" aria-hidden />
             New round
           </Link>
         )}
       </PageHeader>
 
       {rounds.length === 0 ? (
-        <p className="rounded-md border border-dashed border-zinc-300 p-8 text-center text-zinc-600">
+        <p className="rounded-lg border border-dashed border-line-strong bg-surface p-8 text-center text-ink-2">
           No rounds yet.{canManage && " Create the first one with “New round”."}
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-md border border-zinc-200">
+        <div className={tableWrapClass}>
           <table className="w-full text-left text-sm">
-            <thead className="bg-zinc-50 text-zinc-600">
+            <thead>
               <tr>
-                <th className="px-4 py-2 font-medium">Round</th>
-                <th className="px-4 py-2 font-medium">Date</th>
-                <th className="px-4 py-2 font-medium">Location</th>
-                <th className="px-4 py-2 font-medium">Status</th>
-                <th className="px-4 py-2 text-right font-medium">Pickups</th>
+                <th className={thClass}>Round</th>
+                <th className={thClass}>Date</th>
+                <th className={thClass}>Location</th>
+                <th className={thClass}>Status</th>
+                <th className={`${thClass} text-right`}>Pickups</th>
               </tr>
             </thead>
             <tbody>
               {rounds.map((r) => (
-                <tr key={r.id} className="border-t border-zinc-200">
-                  <td className="px-4 py-2">
+                <tr key={r.id} className={`${rowClass} hover:bg-canvas`}>
+                  <td className="px-4 py-3">
                     <Link href={`/rounds/${r.id}`} className="font-medium underline-offset-2 hover:underline">
                       {r.name}
                     </Link>
                   </td>
-                  <td className="px-4 py-2">{formatDate(r.date)}</td>
-                  <td className="px-4 py-2">{r.location}</td>
-                  <td className="px-4 py-2">
+                  <td className="px-4 py-3">{formatDate(r.date)}</td>
+                  <td className="px-4 py-3">{r.location}</td>
+                  <td className="px-4 py-3">
                     <StatusBadge status={r.status} />
                   </td>
-                  <td className="px-4 py-2 text-right tabular-nums">{r.pickupCount}</td>
+                  <td className="px-4 py-3 text-right tabular-nums">{r.pickupCount}</td>
                 </tr>
               ))}
             </tbody>

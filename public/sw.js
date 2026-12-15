@@ -38,7 +38,9 @@ async function keepPage(request, response) {
 async function networkFirst(request) {
   const url = new URL(request.url);
   try {
-    const response = await fetch(request);
+    // no-store: Back and Forward would otherwise take the page from the
+    // browser's cache, as it was before a logout.
+    const response = await fetch(request, { cache: "no-store" });
     if (isKept(url)) await keepPage(request, response.clone());
     return response;
   } catch {

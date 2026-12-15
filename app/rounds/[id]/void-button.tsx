@@ -58,8 +58,8 @@ export function VoidButton({
         onClick={() => setOpen(true)}
         className={
           large
-            ? "w-full rounded-lg border-2 border-red-800 px-4 py-3 text-lg font-semibold text-red-800 dark:border-red-300 dark:text-red-300"
-            : "rounded-md border border-red-800 px-2.5 py-1 text-xs font-semibold text-red-800 dark:border-red-300 dark:text-red-300"
+            ? "w-full rounded-lg border-2 border-danger px-4 py-3 text-lg font-semibold text-danger"
+            : "rounded-md border border-danger px-2.5 py-1 text-xs font-semibold text-danger"
         }
       >
         {large ? "Cancel this pickup (coordinator)" : "Void"}
@@ -68,7 +68,7 @@ export function VoidButton({
   }
 
   return (
-    <div className="mt-1 grid gap-2 rounded-md border border-red-800 p-3 text-left text-sm dark:border-red-300">
+    <div className="mt-1 grid gap-2 rounded-md border border-danger p-3 text-left text-sm">
       <p className="font-medium">
         Cancel the pickup for <bdi>{householdName}</bdi>? They will be able to collect again.
       </p>
@@ -81,16 +81,16 @@ export function VoidButton({
           rows={2}
           autoFocus
           placeholder="e.g. Scanned the wrong card"
-          className="rounded-md border border-zinc-300 px-2 py-1.5 text-base dark:border-zinc-600"
+          className="rounded-md border border-line px-2 py-1.5 text-base"
         />
       </label>
       {error && (
-        <p role="alert" className="font-medium text-red-800 dark:text-red-300">
+        <p role="alert" className="font-medium text-danger">
           {error}
         </p>
       )}
       <div className="flex gap-2">
-        <button type="button" onClick={submit} disabled={pending} className="rounded-md bg-red-800 px-3 py-1.5 font-semibold text-white disabled:opacity-60">
+        <button type="button" onClick={submit} disabled={pending} className="rounded-md bg-danger px-3 py-1.5 font-semibold text-white disabled:opacity-60">
           {pending ? "Cancelling…" : "Cancel pickup"}
         </button>
         <button
@@ -100,7 +100,7 @@ export function VoidButton({
             setError(null);
           }}
           disabled={pending}
-          className="rounded-md border border-zinc-300 px-3 py-1.5 font-medium dark:border-zinc-600"
+          className="rounded-md border border-line px-3 py-1.5 font-medium"
         >
           Keep it
         </button>

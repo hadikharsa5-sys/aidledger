@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import type QrScannerType from "qr-scanner";
+import { ArrowLeft } from "lucide-react";
 import { lookupCardAction, recordPickupAction, searchHouseholdsAction } from "@/app/pickups/actions";
 import type { Eligibility } from "@/lib/eligibility";
 import { lookupSaved, markCollected, searchSaved } from "@/lib/offline-cache";
@@ -96,15 +97,16 @@ export function PickupStation({ round, initialCollected, canVoid, userId }: { ro
   };
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 pb-6 pt-4 text-[17px]">
+    <main className="mx-auto flex w-full max-w-md flex-1 flex-col px-4 pb-6 pt-4 text-[17px] md:pt-8">
       <header className="mb-3 flex items-start justify-between gap-3">
         <div>
-          <Link href={`/rounds/${round.id}`} className="text-sm text-zinc-600 dark:text-zinc-400 hover:underline">
-            ← Round
+          <Link href={`/rounds/${round.id}`} className="inline-flex items-center gap-1.5 text-sm text-ink-2 hover:text-ink">
+            <ArrowLeft className="size-4" aria-hidden />
+            Round
           </Link>
-          <h1 className="text-xl font-semibold leading-tight">{round.name}</h1>
+          <h1 className="text-[22px] font-semibold leading-[30px]">{round.name}</h1>
         </div>
-        <p className="shrink-0 rounded-md bg-zinc-100 dark:bg-zinc-800 px-3 py-1 text-right text-sm" aria-live="polite">
+        <p className="shrink-0 rounded-lg bg-brand-subtle px-3 py-1.5 text-right text-sm text-brand" aria-live="polite">
           Collected
           <br />
           <span className="text-lg font-semibold tabular-nums">{collected}</span>
@@ -118,16 +120,16 @@ export function PickupStation({ round, initialCollected, canVoid, userId }: { ro
       <section hidden={view.kind !== "scan"} aria-label="Scan a card">
         <Camera paused={view.kind !== "scan" || pending} onCode={onScan} />
         {notice && (
-          <p role="status" className="mt-3 rounded-md bg-green-800 px-4 py-3 font-semibold text-white">
+          <p role="status" className="mt-3 rounded-md bg-success px-4 py-3 font-semibold text-white">
             ✓ {notice}
           </p>
         )}
-        {pending && <p className="mt-3 text-center text-zinc-600 dark:text-zinc-400">Checking card…</p>}
+        {pending && <p className="mt-3 text-center text-ink-2">Checking card…</p>}
         <TypeCode onSubmit={lookup} disabled={pending} />
-        <button type="button" onClick={() => setView({ kind: "search" })} className="mt-3 w-full rounded-lg border-2 border-zinc-900 dark:border-zinc-100 px-4 py-3 text-lg font-semibold">
+        <button type="button" onClick={() => setView({ kind: "search" })} className="mt-3 flex w-full items-center justify-center gap-2 rounded-md border border-line-strong bg-surface px-4 py-3 text-lg font-semibold">
           No card? Search instead
         </button>
-        <label className="mt-4 block text-sm text-zinc-700 dark:text-zinc-300">
+        <label className="mt-4 block text-sm text-ink-2">
           Your table or point (optional)
           <input
             ref={pointInput}
@@ -135,7 +137,7 @@ export function PickupStation({ round, initialCollected, canVoid, userId }: { ro
             onChange={(e) => savePoint(e.target.value)}
             maxLength={40}
             placeholder="e.g. Table 2"
-            className="mt-1 block w-full rounded-md border border-zinc-300 dark:border-zinc-600 px-3 py-2 text-base"
+            className="mt-1 block w-full rounded-md border border-line bg-surface px-3.5 py-3 text-base focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
           />
         </label>
       </section>
@@ -195,7 +197,7 @@ function plural(n: number, one: string, many = `${one}s`) {
 function SavedStatus({ saved, online, queue }: { saved: OfflineRound | null; online: boolean; queue: OfflineQueue }) {
   if (online && queue.waiting > 0) {
     return (
-      <div role="status" className="mb-3 rounded-md border-2 border-blue-800 bg-blue-50 px-4 py-3 text-blue-950">
+      <div role="status" className="mb-3 rounded-md bg-info-subtle px-4 py-3 text-info">
         <p className="font-semibold">
           {queue.syncing ? "Sending" : "Waiting to send"} {plural(queue.waiting, "pickup")} saved with no signal
         </p>
@@ -209,7 +211,7 @@ function SavedStatus({ saved, online, queue }: { saved: OfflineRound | null; onl
   }
   if (online && queue.synced) {
     return (
-      <p role="status" className="mb-3 rounded-md bg-green-800 px-4 py-2 font-semibold text-white">
+      <p role="status" className="mb-3 rounded-md bg-success px-4 py-2 font-semibold text-white">
         ● Back online · {plural(queue.synced.count, "pickup")} synced
       </p>
     );
@@ -217,13 +219,13 @@ function SavedStatus({ saved, online, queue }: { saved: OfflineRound | null; onl
   if (online) {
     if (!saved) return null;
     return (
-      <p className="mb-3 text-sm text-zinc-600 dark:text-zinc-400">
+      <p className="mb-3 text-sm text-ink-2">
         Ready for no signal: {saved.households.length} families saved {formatWhen(new Date(saved.savedAt))}
       </p>
     );
   }
   return (
-    <div role="status" className="mb-3 rounded-md border-2 border-orange-800 bg-orange-50 px-4 py-3 text-orange-950">
+    <div role="status" className="mb-3 rounded-md bg-warning-subtle px-4 py-3 text-warning">
       <p className="flex justify-between gap-2 font-semibold">
         <span>
           <span aria-hidden="true">⚠ </span>
@@ -265,7 +267,7 @@ function conflictText(c: Conflict) {
 function SyncConflicts({ conflicts, onDismiss }: { conflicts: Conflict[]; onDismiss: () => void }) {
   if (!conflicts.length) return null;
   return (
-    <div role="alert" className="mb-3 rounded-md border-2 border-red-800 bg-red-50 px-4 py-3 text-red-950">
+    <div role="alert" className="mb-3 rounded-md bg-danger-subtle px-4 py-3 text-danger">
       <p className="font-semibold">Sync conflict: {plural(conflicts.length, "pickup needs", "pickups need")} the coordinator</p>
       <ul className="mt-1 list-disc pl-5 text-sm">
         {conflicts.map((c) => (
@@ -274,7 +276,7 @@ function SyncConflicts({ conflicts, onDismiss }: { conflicts: Conflict[]; onDism
           </li>
         ))}
       </ul>
-      <button type="button" onClick={onDismiss} className="mt-2 rounded-md border border-red-800 px-3 py-1 text-sm font-semibold">
+      <button type="button" onClick={onDismiss} className="mt-2 rounded-md border border-danger px-3 py-1 text-sm font-semibold">
         OK
       </button>
     </div>
@@ -289,11 +291,11 @@ function SavedOffline({ name, onNext }: { name: string; onNext: () => void }) {
       <p className="mt-4 text-2xl font-semibold">
         <bdi>{name}</bdi>
       </p>
-      <p className="mt-2 text-zinc-700 dark:text-zinc-300">
+      <p className="mt-2 text-ink-2">
         If this family already collected on another phone, the coordinator is told after the sync. Nothing is lost if the app is closed.
       </p>
       <div className="mt-auto grid gap-2 pt-6">
-        <button type="button" onClick={onNext} className="w-full rounded-lg bg-zinc-900 px-4 py-4 text-xl font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900">
+        <button type="button" onClick={onNext} className="w-full rounded-md bg-brand px-4 py-4 text-xl font-semibold text-white hover:bg-brand-hover">
           Next family
         </button>
       </div>
@@ -362,7 +364,7 @@ function Camera({ paused, onCode }: { paused: boolean; onCode: (code: string) =>
 
   return (
     <div>
-      <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-zinc-900">
+      <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-ink">
         <video ref={videoRef} className="h-full w-full object-cover" playsInline muted />
         {state !== "on" && (
           <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-white">
@@ -371,9 +373,9 @@ function Camera({ paused, onCode }: { paused: boolean; onCode: (code: string) =>
         )}
       </div>
       <div className="mt-2 flex items-center justify-between">
-        <p className="text-zinc-700 dark:text-zinc-300">Point at the QR card</p>
+        <p className="text-ink-2">Point at the QR card</p>
         {hasFlash && (
-          <button type="button" onClick={toggleFlash} aria-pressed={flashOn} className="rounded-md border border-zinc-300 dark:border-zinc-600 px-3 py-1.5 text-sm font-medium">
+          <button type="button" onClick={toggleFlash} aria-pressed={flashOn} className="rounded-md border border-line px-3 py-1.5 text-sm font-medium">
             {flashOn ? "Light off" : "Light"}
           </button>
         )}
@@ -403,9 +405,9 @@ function TypeCode({ onSubmit, disabled }: { onSubmit: (code: string) => void; di
         placeholder="Or type the card code"
         autoCapitalize="characters"
         autoComplete="off"
-        className="min-w-0 flex-1 rounded-md border border-zinc-300 dark:border-zinc-600 px-3 py-2 font-mono text-base uppercase"
+        className="min-w-0 flex-1 rounded-md border border-line bg-surface px-3.5 py-3 font-mono text-base uppercase focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
       />
-      <button type="submit" disabled={disabled || !code.trim()} className="rounded-md bg-zinc-900 px-4 py-2 font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900 disabled:opacity-50">
+      <button type="submit" disabled={disabled || !code.trim()} className="rounded-md bg-brand px-5 py-3 font-semibold text-white hover:bg-brand-hover disabled:opacity-50">
         Check
       </button>
     </form>
@@ -418,11 +420,11 @@ function TypeCode({ onSubmit, disabled }: { onSubmit: (code: string) => void; di
 type Row = Extract<LookupResult, { household: HouseholdSummary }>;
 
 const ROW_BADGE: Record<Row["state"], { label: string; cls: string }> = {
-  eligible: { label: "Eligible", cls: "bg-green-800 text-white" },
-  collected: { label: "Collected", cls: "bg-red-800 text-white" },
-  not_eligible: { label: "Not eligible", cls: "bg-orange-800 text-white" },
-  merged: { label: "Replaced", cls: "bg-orange-800 text-white" },
-  inactive: { label: "Inactive", cls: "bg-zinc-700 text-white" },
+  eligible: { label: "Eligible", cls: "bg-success-subtle text-success" },
+  collected: { label: "Collected", cls: "bg-warning-subtle text-warning" },
+  not_eligible: { label: "Not eligible", cls: "bg-danger-subtle text-danger" },
+  merged: { label: "Replaced", cls: "bg-warning-subtle text-warning" },
+  inactive: { label: "Inactive", cls: "bg-subtle text-ink-2" },
 };
 
 function Search({
@@ -482,11 +484,12 @@ function Search({
 
   return (
     <section aria-label="Find household">
-      <button type="button" onClick={onBack} className="mb-2 text-sm text-zinc-600 dark:text-zinc-400 hover:underline">
-        ← Back to camera
+      <button type="button" onClick={onBack} className="mb-2 inline-flex items-center gap-1.5 text-sm text-ink-2 hover:text-ink">
+        <ArrowLeft className="size-4" aria-hidden />
+        Back to camera
       </button>
       <h2 className="text-2xl font-semibold">Find household</h2>
-      <label htmlFor="search" className="mt-2 block text-zinc-700 dark:text-zinc-300">
+      <label htmlFor="search" className="mt-2 block text-ink-2">
         Name, phone or card code
       </label>
       <input
@@ -496,32 +499,32 @@ function Search({
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         autoComplete="off"
-        className="mt-1 block w-full rounded-md border-2 border-zinc-900 dark:border-zinc-100 px-3 py-3 text-lg"
+        className="mt-1 block w-full rounded-md border border-line bg-surface px-3.5 py-3 text-lg focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
       />
-      <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">Arabic and Latin spellings both work. A phone number finds the family but is never shown.</p>
+      <p className="mt-1 text-sm text-ink-2">Arabic and Latin spellings both work. A phone number finds the family but is never shown.</p>
 
-      {error && <p className="mt-4 text-red-800 dark:text-red-300">{error}</p>}
+      {error && <p className="mt-4 text-danger">{error}</p>}
       {!short && rows && rows.length === 0 && (
-        <p className="mt-4 text-zinc-700 dark:text-zinc-300">
+        <p className="mt-4 text-ink-2">
           {fromSaved
             ? "No household found on the saved list. Phone numbers aren't saved on the phone, so search by name or card code."
             : "No household found. Check the spelling or try the phone number."}
         </p>
       )}
       {!short && rows && rows.length > 0 && (
-        <ul className="mt-4 divide-y divide-zinc-200 rounded-lg border border-zinc-200 dark:border-zinc-700">
+        <ul className="mt-4 flex flex-col gap-2">
           {rows.map((r) => (
             <li key={r.household.id}>
-              <button type="button" disabled={busy} onClick={() => onPick(r.household)} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left disabled:opacity-60">
+              <button type="button" disabled={busy} onClick={() => onPick(r.household)} className="flex w-full items-center justify-between gap-3 rounded-lg border border-line bg-surface px-4 py-3 text-left hover:border-line-strong disabled:opacity-60">
                 <span className="min-w-0">
                   <span className="block truncate font-semibold">
                     <bdi>{r.household.headName}</bdi>
                   </span>
-                  <span className="block text-sm text-zinc-600 dark:text-zinc-400">
+                  <span className="block text-sm text-ink-2">
                     {r.household.area} · Card <span className="font-mono">{r.household.code}</span>
                   </span>
                 </span>
-                <span className={`shrink-0 rounded px-2 py-0.5 text-sm font-semibold ${ROW_BADGE[r.state].cls}`}>{ROW_BADGE[r.state].label}</span>
+                <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-sm font-medium ${ROW_BADGE[r.state].cls}`}>{ROW_BADGE[r.state].label}</span>
               </button>
             </li>
           ))}
@@ -554,32 +557,35 @@ function reasonText(result: Extract<LookupResult, { state: "not_eligible" }>, ru
 }
 
 function Banner({ tone, icon, title, line }: { tone: "green" | "red" | "orange" | "blue"; icon: string; title: string; line: string }) {
-  const cls = { green: "bg-green-800", red: "bg-red-800", orange: "bg-orange-800", blue: "bg-blue-800" }[tone];
+  const cls = { green: "bg-success", red: "bg-danger", orange: "bg-warning", blue: "bg-info" }[tone];
   return (
-    <div role="alert" className={`${cls} rounded-lg px-5 py-4 text-white`}>
-      <p className="text-[30px] font-bold leading-tight">
-        <span aria-hidden="true">{icon} </span>
-        {title}
-      </p>
-      <p className="mt-1 text-lg font-medium">{line}</p>
+    <div role="alert" className={`${cls} rounded-lg px-5 py-8 text-center text-white`}>
+      <span aria-hidden="true" className="mx-auto mb-3 grid size-16 place-items-center rounded-full bg-white/20 text-3xl">
+        {icon}
+      </span>
+      <p className="text-[40px] font-bold leading-[48px]">{title}</p>
+      <p className="mt-2 text-lg">{line}</p>
     </div>
   );
 }
 
 function Who({ h }: { h: HouseholdSummary }) {
   return (
-    <div className="mt-4">
-      <p className="text-2xl font-semibold">
-        <bdi>{h.headName}</bdi>
-      </p>
-      <p className="text-zinc-700 dark:text-zinc-300">
-        {h.size} {h.size === 1 ? "person" : "people"} · {h.area} · Card <span className="font-mono">{h.code}</span>
+    <div className="mt-4 rounded-lg border border-line bg-surface p-4">
+      <div className="flex items-start justify-between gap-3">
+        <p className="text-[22px] font-semibold leading-[30px]">
+          <bdi>{h.headName}</bdi>
+        </p>
+        <span className="mt-1 shrink-0 rounded-full bg-subtle px-2.5 py-0.5 font-mono text-xs text-ink-2">Card {h.code}</span>
+      </div>
+      <p className="mt-1 text-ink-2">
+        {h.size} {h.size === 1 ? "person" : "people"} · {h.area}
       </p>
     </div>
   );
 }
 
-const bigButton = "w-full rounded-lg px-4 py-4 text-xl font-semibold disabled:opacity-60";
+const bigButton = "w-full rounded-md px-4 py-4 text-xl font-semibold disabled:opacity-60";
 
 function Result({
   round,
@@ -612,10 +618,10 @@ function Result({
 }) {
   const nextButtons = (
     <div className="mt-auto grid gap-2 pt-6">
-      <button type="button" onClick={onNext} className="w-full rounded-lg bg-zinc-900 px-4 py-4 text-xl font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900">
+      <button type="button" onClick={onNext} className="w-full rounded-md bg-brand px-4 py-4 text-xl font-semibold text-white hover:bg-brand-hover">
         Next family
       </button>
-      <button type="button" onClick={onSearch} className="w-full rounded-lg border-2 border-zinc-900 dark:border-zinc-100 px-4 py-3 text-lg font-semibold">
+      <button type="button" onClick={onSearch} className="w-full rounded-md border border-line-strong bg-surface px-4 py-3 text-lg font-semibold">
         Search
       </button>
     </div>
@@ -640,20 +646,20 @@ function Result({
       const e = result.existing;
       return (
         <section className="flex flex-1 flex-col">
-          <Banner tone="red" icon="✕" title="Already collected" line="Do not hand over items" />
+          <Banner tone="orange" icon="!" title="Already collected" line="Do not hand over items again" />
           <Who h={result.household} />
-          <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-lg">
-            <dt className="text-zinc-600 dark:text-zinc-400">When</dt>
+          <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-lg border border-line bg-surface p-4 text-base">
+            <dt className="text-ink-2">When</dt>
             <dd className="font-medium">{formatWhen(e.at)}</dd>
-            <dt className="text-zinc-600 dark:text-zinc-400">By</dt>
+            <dt className="text-ink-2">By</dt>
             <dd className="font-medium">{e.volunteer}</dd>
             {e.point && (
               <>
-                <dt className="text-zinc-600 dark:text-zinc-400">Where</dt>
+                <dt className="text-ink-2">Where</dt>
                 <dd className="font-medium">{e.point}</dd>
               </>
             )}
-            <dt className="text-zinc-600 dark:text-zinc-400">Collected by</dt>
+            <dt className="text-ink-2">Collected by</dt>
             <dd className="font-medium">{e.proxy ? `${e.proxy.name} (${e.proxy.relation})` : "The household"}</dd>
           </dl>
           {canVoid && e.pickupId ? (
@@ -661,7 +667,7 @@ function Result({
               <VoidButton large pickupId={e.pickupId} roundId={round.id} householdName={result.household.headName} onVoided={() => onVoided(result.household.code)} />
             </div>
           ) : (
-            <p className="mt-4 text-zinc-700 dark:text-zinc-300">If this was a mistake, ask the coordinator. Only a coordinator can cancel a pickup.</p>
+            <p className="mt-4 text-ink-2">If this was a mistake, ask the coordinator. Only a coordinator can cancel a pickup.</p>
           )}
           {nextButtons}
         </section>
@@ -670,10 +676,10 @@ function Result({
     case "not_eligible":
       return (
         <section className="flex flex-1 flex-col">
-          <Banner tone="orange" icon="!" title="Not eligible for this round" line="Do not hand over items" />
+          <Banner tone="red" icon="✕" title="Not eligible for this round" line="Do not hand over items" />
           <Who h={result.household} />
           <p className="mt-4 text-lg">
-            <span className="text-zinc-600 dark:text-zinc-400">Reason: </span>
+            <span className="text-ink-2">Reason: </span>
             {reasonText(result, round.eligibility)}
           </p>
           {nextButtons}
@@ -815,14 +821,15 @@ function Eligible({
     });
   };
 
-  const field = "mt-1 block w-full rounded-md border border-zinc-300 dark:border-zinc-600 px-3 py-2 text-base";
+  const field = "mt-1 block w-full rounded-md border border-line bg-surface px-3.5 py-3 text-base focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20";
 
   return (
     <section className="flex flex-1 flex-col">
       <Banner tone="green" icon="✓" title="Eligible" line="Hand over the items below" />
       <Who h={household} />
 
-      <ul className="mt-4 divide-y divide-zinc-200 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xl">
+      <ul className="mt-3 divide-y divide-line rounded-lg border border-line bg-surface text-xl">
+        <li className="px-4 py-2.5 text-base font-medium">Give these items</li>
         {round.items.map((i) => (
           <li key={i.name} className="flex justify-between px-4 py-3">
             <span>{i.name}</span>
@@ -832,21 +839,21 @@ function Eligible({
       </ul>
 
       <label className="mt-4 flex items-center gap-3 text-lg">
-        <input type="checkbox" checked={useProxy} onChange={(e) => setUseProxy(e.target.checked)} className="size-5" />
+        <input type="checkbox" checked={useProxy} onChange={(e) => setUseProxy(e.target.checked)} className="size-5 accent-brand" />
         Collected by someone else?
       </label>
       {useProxy && (
-        <fieldset className="mt-2 grid gap-2 rounded-lg border border-zinc-200 dark:border-zinc-700 p-3">
-          <legend className="px-1 text-sm text-zinc-600 dark:text-zinc-400">Person collecting (all required)</legend>
-          <label className="text-sm text-zinc-700 dark:text-zinc-300">
+        <fieldset className="mt-2 grid gap-3 rounded-lg border border-line bg-surface p-4">
+          <legend className="px-1 text-sm text-ink-2">Person collecting (all required)</legend>
+          <label className="text-sm font-medium">
             Name
             <input value={proxy.name} onChange={(e) => setProxy({ ...proxy, name: e.target.value })} maxLength={100} className={field} />
           </label>
-          <label className="text-sm text-zinc-700 dark:text-zinc-300">
+          <label className="text-sm font-medium">
             Relation to the household
             <input value={proxy.relation} onChange={(e) => setProxy({ ...proxy, relation: e.target.value })} maxLength={50} placeholder="e.g. son, neighbour" className={field} />
           </label>
-          <label className="text-sm text-zinc-700 dark:text-zinc-300">
+          <label className="text-sm font-medium">
             ID number or a note
             <input value={proxy.idOrNote} onChange={(e) => setProxy({ ...proxy, idOrNote: e.target.value })} maxLength={200} className={field} />
           </label>
@@ -854,16 +861,16 @@ function Eligible({
       )}
 
       {error && (
-        <p role="alert" className="mt-3 font-medium text-red-800 dark:text-red-300">
+        <p role="alert" className="mt-3 font-medium text-danger">
           {error}
         </p>
       )}
 
       <div className="mt-auto grid gap-2 pt-6">
-        <button type="button" onClick={confirm} disabled={pending} className={`${bigButton} bg-green-800 text-white`}>
+        <button type="button" onClick={confirm} disabled={pending} className={`${bigButton} bg-brand text-white hover:bg-brand-hover`}>
           {pending ? "Recording…" : "✓ Confirm handed over"}
         </button>
-        <button type="button" onClick={onCancel} disabled={pending} className="w-full rounded-lg border-2 border-zinc-900 dark:border-zinc-100 px-4 py-3 text-lg font-semibold">
+        <button type="button" onClick={onCancel} disabled={pending} className="w-full rounded-md border border-line-strong bg-surface px-4 py-3 text-lg font-semibold">
           Cancel
         </button>
       </div>

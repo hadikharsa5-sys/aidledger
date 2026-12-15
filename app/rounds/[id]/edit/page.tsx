@@ -7,12 +7,13 @@ import { requireActor } from "@/lib/session";
 import { updateRoundAction } from "../../actions";
 import { RoundForm } from "../../round-form";
 import { PageHeader, RulesUnreadable } from "../../ui";
+import { Loading } from "../../../ui";
 
 // The page reads the session and the database at request time, so with
 // Cache Components it streams in behind a Suspense boundary.
 export default function EditRoundPage({ params }: { params: Promise<{ id: string }> }) {
   return (
-    <Suspense fallback={<p className="mx-auto w-full max-w-4xl px-4 py-8 text-zinc-600">Loading…</p>}>
+    <Suspense fallback={<Loading />}>
       <EditRoundPageContent params={params} />
     </Suspense>
   );
@@ -27,9 +28,9 @@ async function EditRoundPageContent({ params }: { params: Promise<{ id: string }
 
   if (authorize(actor, "round.manage") || round.status === "CLOSED") {
     return (
-      <main className="mx-auto w-full max-w-3xl px-4 py-8">
+      <main className="mx-auto w-full max-w-4xl px-4 py-6 md:px-8 md:py-8">
         <PageHeader title="Edit round" back={back} />
-        <p className="text-zinc-700">
+        <p className="text-ink-2">
           {round.status === "CLOSED" ? "This round is closed and can't be changed." : "Only coordinators and admins can edit rounds."}
         </p>
       </main>
@@ -41,7 +42,7 @@ async function EditRoundPageContent({ params }: { params: Promise<{ id: string }
   const areas = [...new Set([...(await listAreas(prisma, actor)), ...(rules.areas ?? [])])].sort();
 
   return (
-    <main className="mx-auto w-full max-w-3xl px-4 py-8">
+    <main className="mx-auto w-full max-w-4xl px-4 py-6 md:px-8 md:py-8">
       <PageHeader title="Edit round" back={back} />
       {round.eligibilityError && <RulesUnreadable error={round.eligibilityError} canFix={round.status === "DRAFT"} />}
       <RoundForm

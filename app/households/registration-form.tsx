@@ -1,6 +1,7 @@
 "use client";
 
 import { startTransition, useActionState, useRef, useState } from "react";
+import { TriangleAlert } from "lucide-react";
 import type { RegistrationField } from "@/lib/households";
 import type { RegisterState } from "./actions";
 import {
@@ -11,7 +12,6 @@ import {
   ghostButton,
   inputClass,
   labelClass,
-  okButton,
   primaryButton,
 } from "./ui";
 
@@ -114,12 +114,12 @@ export function RegistrationForm({
         <div>
           <div
             role="alert"
-            className="-mx-4 mb-4 bg-[#8a3a0b] px-4 py-5 text-white"
+            className="mb-4 rounded-lg bg-warning px-5 py-6 text-white"
           >
-            <div className="mb-2 grid size-14 place-items-center rounded-full bg-white text-3xl font-black text-[#8a3a0b]">
-              !
+            <div className="mb-3 grid size-14 place-items-center rounded-full bg-white/20">
+              <TriangleAlert className="size-8" aria-hidden />
             </div>
-            <h2 className="text-2xl font-extrabold">Possible duplicate</h2>
+            <h2 className="text-2xl font-bold">Possible duplicate</h2>
             <p className="mt-1 text-lg">
               This family may already be registered
             </p>
@@ -128,12 +128,12 @@ export function RegistrationForm({
             {state.duplicates.map((d, i) => (
               <li
                 key={i}
-                className="rounded-xl border-2 border-[#8a3a0b] bg-[#fbeee2] p-3"
+                className="rounded-lg bg-warning-subtle p-4"
               >
-                <p className="text-lg font-extrabold">
+                <p className="text-lg font-semibold">
                   <bdi>{d.headName}</bdi>
                 </p>
-                <p className="text-sm text-zinc-700">
+                <p className="text-sm text-ink-2">
                   {d.area} · registered{" "}
                   {new Date(d.registeredAt).toLocaleDateString("en-GB", {
                     day: "numeric",
@@ -145,7 +145,7 @@ export function RegistrationForm({
                   {d.reasons.map((r) => (
                     <span
                       key={r}
-                      className="rounded-md border border-[#8a3a0b] bg-white px-2 py-0.5 text-xs font-bold text-[#8a3a0b]"
+                      className="rounded-full bg-surface px-2.5 py-0.5 text-xs font-medium text-warning"
                     >
                       {r}
                     </span>
@@ -154,11 +154,11 @@ export function RegistrationForm({
               </li>
             ))}
           </ul>
-          <p className="mt-3 text-sm text-zinc-700">
+          <p className="mt-3 text-sm text-ink-2">
             Ask: &quot;Did you register with us before, maybe with another
             volunteer?&quot; If yes, don&apos;t save; search for them instead.
           </p>
-          <p className="mt-2 text-sm text-zinc-700">
+          <p className="mt-2 text-sm text-ink-2">
             If you save anyway, a coordinator will check both records. Nothing
             is merged automatically.
           </p>
@@ -167,7 +167,7 @@ export function RegistrationForm({
               type="button"
               onClick={saveAnyway}
               disabled={pending}
-              className="block w-full rounded-xl bg-[#8a3a0b] px-4 py-4 text-center text-lg font-extrabold text-white disabled:bg-zinc-300"
+              className="block w-full rounded-lg bg-warning px-4 py-4 text-center text-lg font-semibold text-white disabled:bg-line-strong"
             >
               {pending ? "Saving…" : "Save anyway, send for review"}
             </button>
@@ -190,11 +190,11 @@ export function RegistrationForm({
           {STEPS.map((s, i) => (
             <i
               key={s}
-              className={`h-1.5 flex-1 rounded-full ${i <= step ? "bg-[#14508a]" : "bg-zinc-200"}`}
+              className={`h-1.5 flex-1 rounded-full ${i <= step ? "bg-brand" : "bg-line"}`}
             />
           ))}
         </div>
-        <p className="text-sm font-bold text-zinc-600">
+        <p className="text-sm font-semibold text-ink-2">
           Step {step + 1} of {STEPS.length} · {STEPS[step]}
         </p>
 
@@ -214,7 +214,7 @@ export function RegistrationForm({
               className={inputClass}
               dir="auto"
             />
-            <span className="text-xs font-normal text-zinc-600">
+            <span className="text-xs font-normal text-ink-2">
               Arabic or Latin, as the family spells it
             </span>
           </label>
@@ -259,7 +259,7 @@ export function RegistrationForm({
           <label className={labelClass}>
             <span>
               Phone{" "}
-              <span className="font-normal text-zinc-600">(optional)</span>
+              <span className="font-normal text-ink-2">(optional)</span>
             </span>
             <input
               name="phone"
@@ -269,7 +269,7 @@ export function RegistrationForm({
               className={inputClass}
               placeholder="03 123 456"
             />
-            <span className="text-xs font-normal text-zinc-600">
+            <span className="text-xs font-normal text-ink-2">
               Any format: 03 412 587, +961 3 412 587
             </span>
           </label>
@@ -292,7 +292,7 @@ export function RegistrationForm({
           <label className={labelClass}>
             <span>
               Address{" "}
-              <span className="font-normal text-zinc-600">(optional)</span>
+              <span className="font-normal text-ink-2">(optional)</span>
             </span>
             <input
               name="address"
@@ -305,7 +305,7 @@ export function RegistrationForm({
           <label className={labelClass}>
             <span>
               Notes{" "}
-              <span className="font-normal text-zinc-600">(optional)</span>
+              <span className="font-normal text-ink-2">(optional)</span>
             </span>
             <textarea
               name="notes"
@@ -323,25 +323,25 @@ export function RegistrationForm({
           hidden={step !== 1}
           className="flex flex-col gap-3"
         >
-          <div className="rounded-xl border-2 border-zinc-300 px-3 py-2.5">
-            <p className="font-bold" dir="auto">
+          <div className="rounded-lg border border-line bg-surface px-4 py-3">
+            <p className="font-semibold" dir="auto">
               {headName || "Head of household"}
             </p>
-            <p className="text-sm text-zinc-600">Head of household</p>
+            <p className="text-sm text-ink-2">Head of household</p>
           </div>
           {members.map((m, i) => (
             <fieldset
               key={m.key}
-              className="flex flex-col gap-2 rounded-xl border-2 border-zinc-300 p-3"
+              className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-4"
             >
               <div className="flex items-center justify-between">
-                <legend className="text-sm font-bold">Member {i + 2}</legend>
+                <legend className="text-sm font-semibold">Member {i + 2}</legend>
                 <button
                   type="button"
                   onClick={() =>
                     setMembers(members.filter((x) => x.key !== m.key))
                   }
-                  className="text-sm font-semibold text-[#14508a]"
+                  className="text-sm font-semibold text-brand"
                 >
                   Remove
                 </button>
@@ -436,14 +436,14 @@ export function RegistrationForm({
               + Add member
             </button>
           )}
-          <p className="text-sm text-zinc-600">
+          <p className="text-sm text-ink-2">
             Household size: <b>{members.length + 1}</b> (counted from the
             members)
           </p>
           <fieldset>
             <legend className="text-sm font-semibold">
               Vulnerability{" "}
-              <span className="font-normal text-zinc-600">
+              <span className="font-normal text-ink-2">
                 (up to {MAX_FLAGS})
               </span>
             </legend>
@@ -454,12 +454,12 @@ export function RegistrationForm({
                 return (
                   <label
                     key={v}
-                    className={`cursor-pointer rounded-full border-2 px-3 py-1.5 text-sm font-semibold ${
+                    className={`cursor-pointer rounded-full border px-3 py-1.5 text-sm font-semibold ${
                       on
-                        ? "border-[#14508a] bg-[#14508a] text-white"
+                        ? "border-brand bg-brand-subtle text-brand"
                         : full
-                          ? "border-dashed border-zinc-300 text-zinc-400"
-                          : "border-zinc-300"
+                          ? "border-dashed border-line text-muted"
+                          : "border-line"
                     }`}
                   >
                     <input
@@ -488,13 +488,13 @@ export function RegistrationForm({
           hidden={step !== 2}
           className="flex flex-col gap-3"
         >
-          <p className="text-sm font-bold text-zinc-600">
+          <p className="text-sm font-semibold text-ink-2">
             Read this to the family
           </p>
           <div
             role="group"
             aria-label="Consent language"
-            className="grid grid-cols-2 overflow-hidden rounded-lg border-2 border-[#14508a]"
+            className="grid grid-cols-2 overflow-hidden rounded-lg border border-brand"
           >
             {(["en", "ar"] as const).map((l) => (
               <button
@@ -502,7 +502,7 @@ export function RegistrationForm({
                 type="button"
                 aria-pressed={lang === l}
                 onClick={() => setLang(l)}
-                className={`py-2 font-bold ${lang === l ? "bg-[#14508a] text-white" : "text-[#14508a]"}`}
+                className={`py-2 font-semibold ${lang === l ? "bg-brand text-white" : "text-brand"}`}
               >
                 {l === "en" ? "English" : "العربية"}
               </button>
@@ -511,9 +511,9 @@ export function RegistrationForm({
           <div
             lang={lang}
             dir={lang === "ar" ? "rtl" : "ltr"}
-            className="rounded-xl border-2 border-zinc-300 p-3 leading-relaxed"
+            className="rounded-lg bg-subtle p-4 leading-relaxed"
           >
-            <p className="mb-2 text-xs font-bold text-zinc-600">
+            <p className="mb-2 text-xs font-semibold text-ink-2">
               Consent text {consent.version}
             </p>
             {consent[lang].map((p) => (
@@ -523,18 +523,18 @@ export function RegistrationForm({
             ))}
           </div>
           <input type="hidden" name="consentVersion" value={consent.version} />
-          <label className="flex items-start gap-3 rounded-xl border-2 border-[#14508a] p-3 font-bold">
+          <label className="flex items-start gap-3 rounded-lg border border-brand bg-surface p-4 font-medium">
             <input
               type="checkbox"
               name="consent"
               value="yes"
               checked={agreed}
               onChange={(e) => setAgreed(e.target.checked)}
-              className="mt-1 size-5"
+              className="mt-1 size-5 accent-brand"
             />
             I read this to the family and they agreed
           </label>
-          <p className="text-sm text-zinc-600">
+          <p className="text-sm text-ink-2">
             Saved with the household: text version, date and time, and your
             name.
           </p>
@@ -543,7 +543,7 @@ export function RegistrationForm({
         {state?.error && (
           <p
             role="alert"
-            className="rounded-lg bg-red-50 p-3 text-sm font-semibold text-red-800"
+            className="rounded-md bg-danger-subtle px-4 py-3 text-sm font-medium text-danger"
           >
             {state.error}
           </p>
@@ -566,7 +566,7 @@ export function RegistrationForm({
               key="save"
               type="submit"
               disabled={!agreed || pending}
-              className={okButton}
+              className={primaryButton}
             >
               {pending ? "Saving…" : "Save household"}
             </button>
@@ -575,7 +575,7 @@ export function RegistrationForm({
             <button
               type="button"
               onClick={() => setStep(step - 1)}
-              className="py-2 text-sm font-semibold text-zinc-700"
+              className="py-2 text-sm font-semibold text-ink-2"
             >
               ← Back
             </button>

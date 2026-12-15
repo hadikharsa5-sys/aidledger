@@ -1,4 +1,3 @@
-import Link from "next/link";
 import type { AgeBand, Sex, VulnerabilityFlag } from "@/generated/prisma/client";
 
 export const SEX_LABEL: Record<Sex, string> = { MALE: "Male", FEMALE: "Female" };
@@ -41,22 +40,12 @@ export function formatDateTime(d: Date) {
   }).format(d);
 }
 
-export function PageHeader({ title, subtitle, back }: { title: string; subtitle?: string; back?: { href: string; label: string } }) {
-  return (
-    <div className="mb-5">
-      {back && (
-        <Link href={back.href} className="text-sm text-zinc-600 hover:underline">
-          ← {back.label}
-        </Link>
-      )}
-      <h1 className="mt-1 text-2xl font-semibold">{title}</h1>
-      {subtitle && <p className="text-sm text-zinc-600">{subtitle}</p>}
-    </div>
-  );
-}
+export { PageHeader } from "../ui";
 
-export const inputClass = "w-full rounded-lg border-2 border-zinc-300 px-3 py-2.5 text-base font-normal";
-export const labelClass = "flex flex-col gap-1 text-sm font-semibold";
-export const primaryButton = "block w-full rounded-xl bg-[#14508a] px-4 py-4 text-center text-lg font-extrabold text-white disabled:bg-zinc-300 disabled:text-zinc-600";
-export const okButton = "block w-full rounded-xl bg-[#0b6b34] px-4 py-4 text-center text-lg font-extrabold text-white disabled:bg-zinc-300 disabled:text-zinc-600";
-export const ghostButton = "block w-full rounded-xl border-[3px] border-zinc-900 bg-white px-4 py-3 text-center text-base font-bold";
+export const inputClass =
+  "w-full rounded-md border border-line bg-surface px-3.5 py-3 text-base font-normal text-ink placeholder:text-muted focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:bg-subtle";
+export const labelClass = "flex flex-col gap-1.5 text-sm font-medium text-ink";
+export const primaryButton =
+  "flex w-full items-center justify-center gap-2 rounded-md bg-brand px-4 py-4 text-center text-lg font-semibold text-white hover:bg-brand-hover disabled:bg-line disabled:text-muted";
+export const ghostButton =
+  "flex w-full items-center justify-center gap-2 rounded-md border border-line-strong bg-surface px-4 py-4 text-center text-lg font-semibold text-ink hover:bg-subtle";
