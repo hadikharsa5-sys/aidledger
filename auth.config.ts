@@ -5,7 +5,17 @@ import type { NextAuthConfig } from "next-auth";
 // restarts whenever the user does something.
 export const SESSION_IDLE_SECONDS = 15 * 60;
 
-const PUBLIC_PATHS = ["/login"];
+const PUBLIC_PATHS = ["/login", "/logout"];
+
+// Set at logout to the time of the logout. A request that was already on its
+// way can still bring back a renewed session cookie after the logout; any
+// session that started before this time is refused.
+export const LOGGED_OUT_COOKIE = "aidledger.logged-out";
+
+export function isLoggedOut(loginAt: unknown, loggedOutAt: string | undefined): boolean {
+  if (!loggedOutAt) return false;
+  return typeof loginAt !== "number" || loginAt <= Number(loggedOutAt);
+}
 
 export const authConfig = {
   pages: { signIn: "/login" },
@@ -15,13 +25,14 @@ export const authConfig = {
   callbacks: {
     authorized({ auth, request }) {
       if (PUBLIC_PATHS.includes(request.nextUrl.pathname)) return true;
-      return !!auth?.user;
+      return !!auth?.user && !isLoggedOut(auth.loginAt, request.cookies.get(LOGGED_OUT_COOKIE)?.value);
     },
     jwt({ token, user }) {
       if (user) {
         token.sub = user.id;
         token.role = user.role;
         token.organisationId = user.organisationId;
+        token.loginAt = Date.now();
       }
       return token;
     },
@@ -29,6 +40,7 @@ export const authConfig = {
       session.user.id = token.sub!;
       session.user.role = token.role;
       session.user.organisationId = token.organisationId;
+      session.loginAt = token.loginAt;
       return session;
     },
   },
