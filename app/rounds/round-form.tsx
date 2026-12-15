@@ -1,9 +1,12 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { Plus, X } from "lucide-react";
 import type { VulnerabilityFlag } from "@/generated/prisma/client";
 import type { FormState } from "./actions";
-import { buttonClass, FLAG_LABEL } from "./ui";
+import { inputClass, labelClass } from "../households/ui";
+import { buttonClass, cardClass } from "../ui";
+import { FLAG_LABEL } from "./ui";
 
 type Item = { name: string; quantityPerHousehold: number };
 
@@ -17,8 +20,10 @@ export type RoundFormValues = {
   minHouseholdSize: number | null;
 };
 
-const input = "rounded-md border border-zinc-300 px-3 py-2 text-base font-normal";
-const label = "flex flex-col gap-1 text-sm font-medium";
+const input = inputClass.replace("w-full ", "");
+const label = labelClass;
+const card = `${cardClass} p-5`;
+const legend = "mb-4 text-lg font-semibold";
 
 /**
  * Create / edit form for a round (MR-10). When `lockItemsAndRules` is true
@@ -41,10 +46,11 @@ export function RoundForm({
   const [items, setItems] = useState<Item[]>(values.items.length ? values.items : [{ name: "", quantityPerHousehold: 1 }]);
 
   return (
-    <form action={formAction} className="flex flex-col gap-6">
+    <form action={formAction} className="flex flex-col gap-4">
       <input type="hidden" name="itemsAndRules" value={lockItemsAndRules ? "0" : "1"} />
 
-      <fieldset className="grid gap-4 sm:grid-cols-2">
+      <fieldset className={`${card} grid gap-4 sm:grid-cols-2`}>
+        <legend className={`${legend} float-left sm:col-span-2`}>Details</legend>
         <label className={`${label} sm:col-span-2`}>
           Name
           <input name="name" required maxLength={120} defaultValue={values.name} placeholder="Winter kits, December" className={input} />
@@ -59,9 +65,9 @@ export function RoundForm({
         </label>
       </fieldset>
 
-      <fieldset disabled={lockItemsAndRules} className="flex flex-col gap-2">
-        <legend className="mb-2 text-sm font-semibold">Items per household</legend>
-        {lockItemsAndRules && <p className="text-sm text-zinc-600">Items are locked while the round is open.</p>}
+      <fieldset disabled={lockItemsAndRules} className={`${card} flex flex-col gap-2`}>
+        <legend className={`${legend} float-left`}>Items per household</legend>
+        {lockItemsAndRules && <p className="text-sm text-ink-2">Items are locked while the round is open.</p>}
         {items.map((item, i) => (
           <div key={i} className="flex gap-2">
             <input
@@ -84,30 +90,31 @@ export function RoundForm({
               className={`${input} w-24`}
             />
             {!lockItemsAndRules && items.length > 1 && (
-              <button type="button" onClick={() => setItems(items.filter((_, j) => j !== i))} className="px-2 text-sm text-zinc-600 hover:underline">
-                Remove
+              <button type="button" onClick={() => setItems(items.filter((_, j) => j !== i))} aria-label={`Remove item ${i + 1}`} className="rounded-md px-2.5 text-ink-2 hover:bg-subtle hover:text-ink">
+                <X className="size-4" aria-hidden />
               </button>
             )}
           </div>
         ))}
         {!lockItemsAndRules && items.length < 20 && (
-          <button type="button" onClick={() => setItems([...items, { name: "", quantityPerHousehold: 1 }])} className="self-start text-sm font-medium hover:underline">
-            + Add item
+          <button type="button" onClick={() => setItems([...items, { name: "", quantityPerHousehold: 1 }])} className="inline-flex items-center gap-1.5 self-start py-1 text-sm font-medium text-brand hover:underline">
+            <Plus className="size-4" aria-hidden />
+            Add item
           </button>
         )}
       </fieldset>
 
-      <fieldset disabled={lockItemsAndRules} className="flex flex-col gap-4">
-        <legend className="mb-2 text-sm font-semibold">Who is eligible</legend>
-        {lockItemsAndRules && <p className="text-sm text-zinc-600">Eligibility is locked while the round is open.</p>}
+      <fieldset disabled={lockItemsAndRules} className={`${card} flex flex-col gap-4`}>
+        <legend className={`${legend} float-left`}>Who is eligible</legend>
+        {lockItemsAndRules && <p className="text-sm text-ink-2">Eligibility is locked while the round is open.</p>}
 
         <div className={label}>
-          Areas <span className="font-normal text-zinc-600">(none ticked = every area)</span>
-          <div className="flex flex-wrap gap-x-4 gap-y-2 font-normal">
-            {areas.length === 0 && <span className="text-zinc-600">No households registered yet.</span>}
+          Areas <span className="font-normal text-ink-2">(none ticked = every area)</span>
+          <div className="mt-1 flex flex-wrap gap-2 font-normal">
+            {areas.length === 0 && <span className="text-ink-2">No households registered yet.</span>}
             {areas.map((a) => (
-              <label key={a} className="flex items-center gap-2">
-                <input type="checkbox" name="areas" value={a} defaultChecked={values.areas.includes(a)} />
+              <label key={a} className="flex cursor-pointer items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 has-checked:border-brand has-checked:bg-brand-subtle has-checked:text-brand">
+                <input type="checkbox" name="areas" value={a} defaultChecked={values.areas.includes(a)} className="accent-brand" />
                 {a}
               </label>
             ))}
@@ -115,11 +122,11 @@ export function RoundForm({
         </div>
 
         <div className={label}>
-          Must have at least one of these <span className="font-normal text-zinc-600">(none ticked = no requirement)</span>
-          <div className="flex flex-wrap gap-x-4 gap-y-2 font-normal">
+          Must have at least one of these <span className="font-normal text-ink-2">(none ticked = no requirement)</span>
+          <div className="mt-1 flex flex-wrap gap-2 font-normal">
             {(Object.keys(FLAG_LABEL) as VulnerabilityFlag[]).map((f) => (
-              <label key={f} className="flex items-center gap-2">
-                <input type="checkbox" name="flags" value={f} defaultChecked={values.flags.includes(f)} />
+              <label key={f} className="flex cursor-pointer items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 has-checked:border-brand has-checked:bg-brand-subtle has-checked:text-brand">
+                <input type="checkbox" name="flags" value={f} defaultChecked={values.flags.includes(f)} className="accent-brand" />
                 {FLAG_LABEL[f]}
               </label>
             ))}
@@ -127,18 +134,18 @@ export function RoundForm({
         </div>
 
         <label className={`${label} max-w-xs`}>
-          Minimum household size <span className="font-normal text-zinc-600">(empty = any size)</span>
+          Minimum household size <span className="font-normal text-ink-2">(empty = any size)</span>
           <input name="minHouseholdSize" type="number" min={1} max={30} defaultValue={values.minHouseholdSize ?? ""} className={input} />
         </label>
       </fieldset>
 
       {state?.error && (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="rounded-md bg-danger-subtle px-4 py-3 text-sm text-danger">
           {state.error}
         </p>
       )}
-      <div>
-        <button type="submit" disabled={pending} className={buttonClass}>
+      <div className="flex justify-end">
+        <button type="submit" disabled={pending} className={`${buttonClass} px-6 py-2.5`}>
           {pending ? "Saving…" : submitLabel}
         </button>
       </div>

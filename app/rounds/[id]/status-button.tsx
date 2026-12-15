@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import type { RoundStatus } from "@/generated/prisma/client";
 import { changeStatusAction, type FormState } from "../actions";
-import { buttonClass } from "../ui";
+import { buttonClass, secondaryButtonClass } from "../ui";
 
 const CONFIRM: Partial<Record<RoundStatus, string>> = {
   OPEN: "Open this round? Items and eligibility will be locked and volunteers can start recording pickups.",
@@ -22,11 +22,11 @@ export function StatusButton({ roundId, to, label }: { roundId: string; to: Roun
       }}
       className="flex flex-col items-end gap-1"
     >
-      <button type="submit" disabled={pending} className={buttonClass}>
+      <button type="submit" disabled={pending} className={to === "CLOSED" ? secondaryButtonClass : buttonClass}>
         {pending ? "Saving…" : label}
       </button>
       {state?.error && (
-        <p role="alert" className="max-w-xs text-right text-sm text-red-700">
+        <p role="alert" className="max-w-xs text-right text-sm text-danger">
           {state.error}
         </p>
       )}

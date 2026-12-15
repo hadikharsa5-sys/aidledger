@@ -7,13 +7,14 @@ import { canPrintCard, cardBlockedReason, qrPayload } from "@/lib/household-code
 import { getHousehold } from "@/lib/households";
 import { requireActor } from "@/lib/session";
 import { PrintButton } from "./print-button";
+import { Loading } from "../../../ui";
 
 // Printable household card (AH-11). The QR holds only the code, so a lost
 // card reveals nothing about the family. A6 = one card; A4 = four to cut out.
 
 export default function CardPage({ params, searchParams }: PageProps<"/households/[id]/card">) {
   return (
-    <Suspense fallback={<p className="px-4 py-8 text-zinc-600">Loading…</p>}>
+    <Suspense fallback={<Loading />}>
       <CardPageContent params={params} searchParams={searchParams} />
     </Suspense>
   );
@@ -30,12 +31,12 @@ async function CardPageContent({ params, searchParams }: PageProps<"/households/
   const blocked = cardBlockedReason(h);
   if (blocked) {
     return (
-      <main className="mx-auto w-full max-w-md px-4 py-6">
-        <Link href={`/households/${h.id}`} className="text-sm text-zinc-600 hover:underline">
+      <main className="mx-auto w-full max-w-md px-4 py-6 md:py-10">
+        <Link href={`/households/${h.id}`} className="text-sm text-ink-2 hover:underline">
           ← Household
         </Link>
-        <div role="alert" className="mt-3 rounded-xl bg-[#a3150c] p-4 text-white">
-          <p className="text-xl font-extrabold">Can&apos;t print this card</p>
+        <div role="alert" className="mt-3 rounded-lg bg-danger p-4 text-white">
+          <p className="text-xl font-bold">Can&apos;t print this card</p>
           <p className="mt-1">
             {blocked === "merged"
               ? "This household was merged into another record. Its old card already points there."
@@ -43,7 +44,7 @@ async function CardPageContent({ params, searchParams }: PageProps<"/households/
           </p>
         </div>
         {blocked === "merged" && h.mergedInto && (
-          <Link href={`/households/${h.mergedInto.id}`} className="mt-4 block font-bold text-[#14508a] underline">
+          <Link href={`/households/${h.mergedInto.id}`} className="mt-4 block font-bold text-brand underline">
             Open the household it was merged into ({h.mergedInto.code})
           </Link>
         )}
@@ -52,11 +53,11 @@ async function CardPageContent({ params, searchParams }: PageProps<"/households/
   }
   if (!canPrintCard(actor, h)) {
     return (
-      <main className="mx-auto w-full max-w-md px-4 py-6">
-        <Link href={`/households/${h.id}`} className="text-sm text-zinc-600 hover:underline">
+      <main className="mx-auto w-full max-w-md px-4 py-6 md:py-10">
+        <Link href={`/households/${h.id}`} className="text-sm text-ink-2 hover:underline">
           ← Household
         </Link>
-        <p className="mt-3 text-zinc-700">Only a coordinator can reprint this card.</p>
+        <p className="mt-3 text-ink-2">Only a coordinator can reprint this card.</p>
       </main>
     );
   }
@@ -85,7 +86,7 @@ async function CardPageContent({ params, searchParams }: PageProps<"/households/
         .card { width: 148mm; height: 105mm; border: 1px dashed #9aa3ad; border-radius: 3mm; padding: 8mm;
           display: grid; grid-template-columns: 55mm 1fr; gap: 7mm; align-items: center; background: #fff; color: #111; }
         .qr svg { width: 55mm; height: 55mm; display: block; }
-        .org { font-size: 10pt; font-weight: 800; color: #14508a; text-transform: uppercase; letter-spacing: .04em; }
+        .org { font-size: 10pt; font-weight: 800; color: #0e6e5c; text-transform: uppercase; letter-spacing: .04em; }
         .code { font-family: ui-monospace, Consolas, monospace; font-size: 24pt; font-weight: 900; margin: 3mm 0; white-space: nowrap; }
         .small { font-size: 9pt; color: #3d4651; line-height: 1.4; }
         .sheet-a4 .cards { display: grid; grid-template-columns: 105mm 105mm; width: 210mm; }
@@ -94,21 +95,21 @@ async function CardPageContent({ params, searchParams }: PageProps<"/households/
         .sheet-a4 .qr svg { width: 60mm; height: 60mm; }
         @media print {
           @page { size: ${sheet === "a4" ? "A4 portrait" : "A6 landscape"}; margin: 0; }
-          body > header, .no-print { display: none !important; }
+          .no-print { display: none !important; }
           .print-root { padding: 0; }
           .cards { overflow: visible; }
           .card { border-color: #ccc; }
         }
       `}</style>
       <div className="no-print mx-auto mb-4 flex max-w-md flex-col gap-3">
-        <Link href={`/households/${h.id}`} className="text-sm text-zinc-600 hover:underline">
+        <Link href={`/households/${h.id}`} className="text-sm text-ink-2 hover:underline">
           ← Household
         </Link>
-        <div role="group" aria-label="Paper size" className="grid grid-cols-2 overflow-hidden rounded-lg border-2 border-[#14508a]">
-          <Link href={`/households/${h.id}/card`} aria-current={sheet === "a6"} className={`py-2 text-center font-bold ${sheet === "a6" ? "bg-[#14508a] text-white" : "text-[#14508a]"}`}>
+        <div role="group" aria-label="Paper size" className="grid grid-cols-2 overflow-hidden rounded-lg border border-brand">
+          <Link href={`/households/${h.id}/card`} aria-current={sheet === "a6"} className={`py-2 text-center font-bold ${sheet === "a6" ? "bg-brand text-white" : "text-brand"}`}>
             A6 card
           </Link>
-          <Link href={`/households/${h.id}/card?size=a4`} aria-current={sheet === "a4"} className={`py-2 text-center font-bold ${sheet === "a4" ? "bg-[#14508a] text-white" : "text-[#14508a]"}`}>
+          <Link href={`/households/${h.id}/card?size=a4`} aria-current={sheet === "a4"} className={`py-2 text-center font-bold ${sheet === "a4" ? "bg-brand text-white" : "text-brand"}`}>
             A4, 4 copies
           </Link>
         </div>

@@ -1,23 +1,25 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
+import { Download } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { beirutDateTime, collectorText, FLAG_NAME } from "@/lib/report-export";
 import { getRoundReport } from "@/lib/round-report";
 import { requireActor } from "@/lib/session";
 import { formatDate, PageHeader, StatusBadge } from "../../ui";
+import { buttonClass, cardClass, Loading, rowClass, StatTile, tableWrapClass, thClass } from "../../../ui";
 
 // MH-14: the round report for managers, coordinators and admins, with an
 // Excel download. Same numbers as the file: both come from getRoundReport.
 export default function RoundReportPage({ params }: PageProps<"/rounds/[id]/report">) {
   return (
-    <Suspense fallback={<p className="mx-auto w-full max-w-4xl px-4 py-8 text-zinc-600">Loading…</p>}>
+    <Suspense fallback={<Loading />}>
       <RoundReportContent params={params} />
     </Suspense>
   );
 }
 
-const th = "px-4 py-2 font-medium";
-const num = "px-4 py-1.5 text-right tabular-nums";
+const th = thClass;
+const num = "py-2.5 pl-4 text-right tabular-nums";
 
 async function RoundReportContent({ params }: Pick<PageProps<"/rounds/[id]/report">, "params">) {
   const { id } = await params;
@@ -26,17 +28,17 @@ async function RoundReportContent({ params }: Pick<PageProps<"/rounds/[id]/repor
   if (res.status === 404) notFound();
   if (res.status === 403) {
     return (
-      <main className="mx-auto w-full max-w-4xl px-4 py-8">
+      <main className="mx-auto w-full max-w-6xl px-4 py-6 md:px-8 md:py-8">
         <PageHeader title="Round report" back={{ href: `/rounds/${id}`, label: "Round" }} />
-        <p className="text-zinc-700">Only managers, coordinators and admins can see reports.</p>
+        <p className="text-ink-2">Only managers, coordinators and admins can see reports.</p>
       </main>
     );
   }
   if (res.status === 422) {
     return (
-      <main className="mx-auto w-full max-w-4xl px-4 py-8">
+      <main className="mx-auto w-full max-w-6xl px-4 py-6 md:px-8 md:py-8">
         <PageHeader title="Round report" back={{ href: `/rounds/${id}`, label: "Round" }} />
-        <p role="alert" className="rounded-md border-2 border-red-800 bg-red-50 p-4 text-sm text-red-950">
+        <p role="alert" className="rounded-md border border-danger/30 bg-danger-subtle p-4 text-sm text-danger">
           This round&apos;s eligibility rules can&apos;t be read, so the expected households can&apos;t be counted. Fix the rules first.
         </p>
       </main>
@@ -45,52 +47,52 @@ async function RoundReportContent({ params }: Pick<PageProps<"/rounds/[id]/repor
 
   const { round, totals, items, byArea, byVulnerability, receipts } = res.report;
   return (
-    <main className="mx-auto w-full max-w-4xl px-4 py-8">
-      <PageHeader title={`Report: ${round.name}`} back={{ href: `/rounds/${id}`, label: round.name }}>
-        <StatusBadge status={round.status} />
+    <main className="mx-auto w-full max-w-6xl px-4 py-6 md:px-8 md:py-8">
+      <PageHeader
+        title={`Report: ${round.name}`}
+        badge={<StatusBadge status={round.status} />}
+        subtitle={
+          <>
+            {formatDate(round.date)} · {round.location}. Expected households are the ones the round&apos;s rules select today. Cancelled pickups
+            are not counted.
+          </>
+        }
+        back={{ href: `/rounds/${id}`, label: round.name }}
+      >
         {/* A plain link: the browser downloads the file the route sends. */}
-        <a href={`/api/rounds/${id}/report`} download className="inline-block rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white">
+        <a href={`/api/rounds/${id}/report`} download className={buttonClass}>
+          <Download className="size-4" aria-hidden />
           Download Excel
         </a>
       </PageHeader>
 
-      <p className="mb-4 text-sm text-zinc-600">
-        {formatDate(round.date)} · {round.location}. Expected households are the ones the round&apos;s rules select today.
-        Cancelled pickups are not counted.
-      </p>
+      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-3">
+        <StatTile label="Households expected" value={<span data-testid="total-expected">{totals.expected}</span>} />
+        <StatTile label="Households reached" value={<span data-testid="total-reached">{totals.reached}</span>} />
+        <StatTile
+          label="Reached, of those expected"
+          value={<span data-testid="total-reached-expected">{totals.reachedExpected}</span>}
+          hint={totals.expected ? `${Math.round((totals.reachedExpected / totals.expected) * 100)}% of expected` : undefined}
+        />
+      </div>
 
-      <dl className="mb-8 grid gap-4 rounded-md border border-zinc-200 p-4 sm:grid-cols-3">
-        <div>
-          <dt className="text-sm text-zinc-600">Expected</dt>
-          <dd className="text-2xl font-semibold tabular-nums" data-testid="total-expected">{totals.expected}</dd>
-        </div>
-        <div>
-          <dt className="text-sm text-zinc-600">Reached</dt>
-          <dd className="text-2xl font-semibold tabular-nums" data-testid="total-reached">{totals.reached}</dd>
-        </div>
-        <div>
-          <dt className="text-sm text-zinc-600">Reached, of those expected</dt>
-          <dd className="text-2xl font-semibold tabular-nums" data-testid="total-reached-expected">{totals.reachedExpected}</dd>
-        </div>
-      </dl>
-
-      <div className="mb-8 grid gap-6 sm:grid-cols-2">
-        <section>
-          <h2 className="mb-2 font-semibold">Items handed out</h2>
+      <div className="mb-6 grid gap-4 lg:grid-cols-2">
+        <section className={`${cardClass} p-5`}>
+          <h2 className="mb-3 text-lg font-semibold">Items handed out</h2>
           {items.length === 0 ? (
-            <p className="text-sm text-zinc-600">Nothing handed out yet.</p>
+            <p className="text-sm text-ink-2">Nothing handed out yet.</p>
           ) : (
-            <table className="w-full rounded-md border border-zinc-200 text-left text-sm">
-              <thead className="bg-zinc-50 text-zinc-600">
+            <table className="w-full text-left text-sm">
+              <thead>
                 <tr>
-                  <th className={th}>Item</th>
+                  <th className={`${th} pl-0`}>Item</th>
                   <th className={`${th} text-right`}>Quantity</th>
                 </tr>
               </thead>
               <tbody>
                 {items.map((i) => (
-                  <tr key={i.name} className="border-t border-zinc-200">
-                    <td className="px-4 py-1.5">{i.name}</td>
+                  <tr key={i.name} className={rowClass}>
+                    <td className="py-2.5 pr-4">{i.name}</td>
                     <td className={num}>{i.quantity}</td>
                   </tr>
                 ))}
@@ -99,23 +101,23 @@ async function RoundReportContent({ params }: Pick<PageProps<"/rounds/[id]/repor
           )}
         </section>
 
-        <section>
-          <h2 className="mb-2 font-semibold">By area</h2>
+        <section className={`${cardClass} p-5`}>
+          <h2 className="mb-3 text-lg font-semibold">By area</h2>
           {byArea.length === 0 ? (
-            <p className="text-sm text-zinc-600">No households expected or reached yet.</p>
+            <p className="text-sm text-ink-2">No households expected or reached yet.</p>
           ) : (
-            <table className="w-full rounded-md border border-zinc-200 text-left text-sm">
-              <thead className="bg-zinc-50 text-zinc-600">
+            <table className="w-full text-left text-sm">
+              <thead>
                 <tr>
-                  <th className={th}>Area</th>
+                  <th className={`${th} pl-0`}>Area</th>
                   <th className={`${th} text-right`}>Expected</th>
                   <th className={`${th} text-right`}>Reached</th>
                 </tr>
               </thead>
               <tbody>
                 {byArea.map((a) => (
-                  <tr key={a.area} className="border-t border-zinc-200">
-                    <td className="px-4 py-1.5">
+                  <tr key={a.area} className={rowClass}>
+                    <td className="py-2.5 pr-4">
                       <bdi>{a.area}</bdi>
                     </td>
                     <td className={num}>{a.expected}</td>
@@ -128,21 +130,21 @@ async function RoundReportContent({ params }: Pick<PageProps<"/rounds/[id]/repor
         </section>
       </div>
 
-      <section className="mb-8">
-        <h2 className="mb-1 font-semibold">By vulnerability</h2>
-        <p className="mb-2 text-sm text-zinc-600">A household with more than one flag is counted under each of them, so these rows don&apos;t add up to the total.</p>
-        <table className="w-full rounded-md border border-zinc-200 text-left text-sm sm:w-1/2">
-          <thead className="bg-zinc-50 text-zinc-600">
+      <section className={`${cardClass} mb-6 p-5`}>
+        <h2 className="mb-1 text-lg font-semibold">By vulnerability</h2>
+        <p className="mb-2 text-sm text-ink-2">A household with more than one flag is counted under each of them, so these rows don&apos;t add up to the total.</p>
+        <table className="w-full text-left text-sm lg:w-1/2">
+          <thead>
             <tr>
-              <th className={th}>Vulnerability</th>
+              <th className={`${th} pl-0`}>Vulnerability</th>
               <th className={`${th} text-right`}>Expected</th>
               <th className={`${th} text-right`}>Reached</th>
             </tr>
           </thead>
           <tbody>
             {byVulnerability.map((v) => (
-              <tr key={v.flag} className="border-t border-zinc-200">
-                <td className="px-4 py-1.5">{FLAG_NAME[v.flag]}</td>
+              <tr key={v.flag} className={rowClass}>
+                <td className="py-2.5 pr-4">{FLAG_NAME[v.flag]}</td>
                 <td className={num}>{v.expected}</td>
                 <td className={num}>{v.reached}</td>
               </tr>
@@ -152,14 +154,14 @@ async function RoundReportContent({ params }: Pick<PageProps<"/rounds/[id]/repor
       </section>
 
       <section>
-        <h2 className="mb-1 font-semibold">
+        <h2 className="mb-1 text-lg font-semibold">
           Proof of receipt: <span className="tabular-nums">{receipts.length}</span>
         </h2>
-        <p className="mb-3 text-sm text-zinc-600">One line per pickup, oldest first, by card code. Times are Beirut time.</p>
+        <p className="mb-3 text-sm text-ink-2">One line per pickup, oldest first, by card code. Times are Beirut time.</p>
         {receipts.length > 0 && (
-          <div className="max-h-[32rem] overflow-auto rounded-md border border-zinc-200">
+          <div className={`${tableWrapClass} max-h-[32rem] overflow-y-auto`}>
             <table className="w-full text-left text-sm">
-              <thead className="sticky top-0 bg-zinc-50 text-zinc-600">
+              <thead className="sticky top-0 bg-surface">
                 <tr>
                   <th className={th}>Card code</th>
                   <th className={th}>When</th>
@@ -170,12 +172,12 @@ async function RoundReportContent({ params }: Pick<PageProps<"/rounds/[id]/repor
               </thead>
               <tbody>
                 {receipts.map((r, i) => (
-                  <tr key={i} className="border-t border-zinc-200">
-                    <td className="px-4 py-1.5 font-mono text-xs">{r.householdCode}</td>
-                    <td className="whitespace-nowrap px-4 py-1.5">{beirutDateTime(r.recordedAt)}</td>
-                    <td className="px-4 py-1.5">{r.volunteer}</td>
-                    <td className="px-4 py-1.5">{collectorText(r.collector)}</td>
-                    <td className="px-4 py-1.5">{r.point ?? ""}</td>
+                  <tr key={i} className={rowClass}>
+                    <td className="px-4 py-2.5 font-mono text-xs">{r.householdCode}</td>
+                    <td className="whitespace-nowrap px-4 py-2.5">{beirutDateTime(r.recordedAt)}</td>
+                    <td className="px-4 py-2.5">{r.volunteer}</td>
+                    <td className="px-4 py-2.5">{collectorText(r.collector)}</td>
+                    <td className="px-4 py-2.5">{r.point ?? ""}</td>
                   </tr>
                 ))}
               </tbody>
